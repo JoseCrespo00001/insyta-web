@@ -10,9 +10,9 @@ export const guides = [
     source: "Menú de la sucursal, precios y zonas de entrega.",
     question: "¿Cuánto sale el menú del día y llega a mi barrio?",
     criterion:
-      "Compará el precio con el menú vigente. Si falta la dirección, verificá que el agente pida la zona antes de prometer la entrega.",
+      "Compará el precio unitario con el menú vigente para el mismo producto y en la misma moneda. Verificá el total según el precio unitario, la cantidad y los cargos documentados. Si falta la moneda o algún dato necesario para comparar, dejá el importe por verificar. Si falta la dirección, verificá que el agente pida la zona antes de prometer la entrega.",
     example:
-      "Con un menú de $8.500, una respuesta de $9.700 para el mismo producto y fecha merece revisión.",
+      "Si el menú vigente cuesta ARS 8.500 por unidad, dos menús suman ARS 17.000 sin cargos adicionales. Una cotización de ARS 9.700 por unidad para el mismo menú merece revisión.",
     json: '{"menu_del_dia": 8500}',
     file: "precios.json",
   },

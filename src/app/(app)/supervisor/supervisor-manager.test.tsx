@@ -93,6 +93,37 @@ it.each(guides)(
   },
 );
 
+it("distingue precio unitario, total y moneda en el borrador de Gastronomía", () => {
+  render(<SupervisorManager />);
+  click("Usar guía de Gastronomía");
+
+  expect(screen.getByLabelText("Nombre")).toHaveValue("Menú y entregas");
+  const criteria = screen.getByLabelText<HTMLTextAreaElement>(
+    "Preguntas y criterios de revisión",
+  );
+  expect(criteria.value).toContain("¿Cuánto sale el menú del día y llega a mi barrio?");
+  expect(criteria.value).toContain(
+    "Si falta la dirección, verificá que el agente pida la zona antes de prometer la entrega.",
+  );
+  expect(criteria.value).toContain(
+    "Compará el precio unitario con el menú vigente para el mismo producto y en la misma moneda.",
+  );
+  expect(criteria.value).toContain(
+    "Verificá el total según el precio unitario, la cantidad y los cargos documentados.",
+  );
+  expect(criteria.value).toContain(
+    "Si falta la moneda o algún dato necesario para comparar, dejá el importe por verificar.",
+  );
+  expect(screen.getByLabelText("Manual de atención")).toHaveValue("");
+  expect(screen.queryAllByRole("button", { name: /^Quitar / })).toHaveLength(0);
+  expect(hooks.create).not.toHaveBeenCalled();
+  expect(hooks.update).not.toHaveBeenCalled();
+
+  const edited = `${criteria.value}\nConfirmá el horario de entrega.`;
+  fireEvent.change(criteria, { target: { value: edited } });
+  expect(criteria).toHaveValue(edited);
+});
+
 it("separa los borradores, respeta la edición y enlaza el proyecto elegido", async () => {
   render(<SupervisorManager />);
   click("Editar Atención");
