@@ -4,15 +4,14 @@ import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Eye, EyeOff, LoaderCircle } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { PasswordInput, SubmitButton } from "../auth-controls";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
 import { loginDestination } from "@/lib/auth/login-destination";
 import { createClient } from "@/utils/supabase/client";
-import styles from "./login.module.css";
+import styles from "../auth-form.module.css";
 
 const connectionError =
   "No pudimos conectarnos. Revisá tu conexión y volvé a intentar.";
@@ -52,7 +51,6 @@ export default function LoginPage() {
   const email = React.useRef<HTMLInputElement>(null);
   const password = React.useRef<HTMLInputElement>(null);
   const submitting = React.useRef(false);
-  const [visible, setVisible] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<LoginError | null>(null);
 
@@ -150,37 +148,20 @@ export default function LoginPage() {
       </div>
       <div className={styles.field}>
         <Label htmlFor="password">Contraseña</Label>
-        <div className={styles.password}>
-          <Input
-            ref={password}
-            id="password"
-            name="password"
-            type={visible ? "text" : "password"}
-            autoComplete="current-password"
-            required
-            readOnly={loading}
-            aria-invalid={error?.field === "password"}
-            aria-describedby={
-              error?.field === "password" ? "login-error" : undefined
-            }
-            onChange={() => setError(null)}
-          />
-          <Button
-            type="button"
-            size="icon"
-            variant="ghost"
-            className={styles.toggle}
-            aria-label={visible ? "Ocultar contraseña" : "Mostrar contraseña"}
-            aria-controls="password"
-            onClick={() => setVisible((value) => !value)}
-          >
-            {visible ? (
-              <EyeOff aria-hidden="true" />
-            ) : (
-              <Eye aria-hidden="true" />
-            )}
-          </Button>
-        </div>
+        <PasswordInput
+          ref={password}
+          id="password"
+          name="password"
+
+          autoComplete="current-password"
+          required
+          readOnly={loading}
+          aria-invalid={error?.field === "password"}
+          aria-describedby={
+            error?.field === "password" ? "login-error" : undefined
+          }
+          onChange={() => setError(null)}
+        />
       </div>
       <Link className={styles.forgot} href="/forgot-password">
         ¿Olvidaste tu contraseña?
@@ -190,26 +171,9 @@ export default function LoginPage() {
           {error.message}
         </p>
       )}
-      <Button
-        type="submit"
-        size="pill"
-        disabled={loading}
-        className={styles.submit}
-      >
-        {loading ? (
-          <>
-            <span role="status">Entrando…</span>
-            <LoaderCircle
-              aria-hidden="true"
-              className="motion-safe:animate-spin"
-            />
-          </>
-        ) : (
-          <>
-            Iniciar sesión <ArrowRight aria-hidden="true" />
-          </>
-        )}
-      </Button>
+      <SubmitButton loading={loading} pending="Entrando…">
+        Iniciar sesión
+      </SubmitButton>
       <p className={styles.register}>
         ¿No tenés cuenta? <Link href="/register">Crear cuenta</Link>
       </p>

@@ -142,3 +142,65 @@
   font-weight: 600;
   line-height: 1.4;
 }
+
+.form h1.intro {
+  margin-bottom: 12px;
+}
+
+.description,
+.hint {
+  overflow-wrap: anywhere;
+  font-weight: 500;
+  color: var(--sage);
+}
+
+.description {
+  font-size: 1.0625rem;
+  line-height: 1.45;
+  margin-bottom: 24px;
+}
+
+.hint {
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.success {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  margin-bottom: 20px;
+  color: var(--ink);
+  background: var(--lime);
+}
+
+.form .secondary {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 44px;
+  border-radius: 24px;
+  color: var(--ink);
+  background: transparent;
+  font-weight: 700;
+  gap: 8px;
+}
+
+.form .secondary:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+.form a.submit {
+  display: flex;
+  justify-content: center;
+  border-radius: 30px;
+  text-decoration: none;
+}
+
+.field + .error,
+.field + .submit,
+.field + .hint {
+  margin-top: 18px;
+}

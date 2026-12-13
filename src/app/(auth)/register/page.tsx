@@ -1,212 +1,276 @@
 "use client";
 
 import * as React from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { MailCheck } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
 
-import { GithubIcon } from "@/components/shared/github-icon";
-import { GoogleIcon } from "@/components/shared/google-icon";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
 import { createClient } from "@/utils/supabase/client";
+import {
+  MIN_PASSWORD_LENGTH,
+  PasswordInput,
+  SubmitButton,
+} from "../auth-controls";
+import styles from "../auth-form.module.css";
 
-// OAuth deshabilitado: los redirect URIs de Google/GitHub no están configurados
-// en el GoTrue self-host, así que los botones terminan en error. Flip a true
-// cuando los providers estén dados de alta. Email/password es el único camino.
-const OAUTH_ENABLED = false;
+type RegistrationError = {
+  field?: "name" | "email" | "password";
+  message: string;
+};
+
+const connectionError =
+  "No pudimos conectarnos. Revisá tu conexión y volvé a intentar.";
+
+function registrationError(error: {
+  code?: string;
+  status?: number;
+  name: string;
+  message: string;
+}): RegistrationError {
+  if (error.name === "AuthRetryableFetchError" || error.status === 0) {
+    return { message: connectionError };
+  }
+  if (error.status === 429 || error.code === "over_email_send_rate_limit") {
+    return {
+      message:
+        "Hubo demasiados intentos. Esperá unos minutos antes de volver a registrarte.",
+    };
+  }
+  if (error.code === "weak_password") {
+    return {
+      field: "password",
+      message:
+        "Elegí una contraseña más segura. Combiná letras, números y símbolos.",
+    };
+  }
+  if (error.code === "email_address_invalid") {
+    return {
+      field: "email",
+      message: "Revisá la dirección de correo o probá con otra.",
+    };
+  }
+  if (
+    error.code === "email_exists" ||
+    error.code === "user_already_exists" ||
+    error.message === "User already registered"
+  ) {
+    return {
+      field: "email",
+      message: "Si ya tenés una cuenta, iniciá sesión o usá otro correo.",
+    };
+  }
+  return {
+    message: "No pudimos crear la cuenta. Volvé a intentar en unos minutos.",
+  };
+}
 
 export default function RegisterPage() {
   const router = useRouter();
-  const supabase = React.useMemo(() => createClient(), []);
-  const [name, setName] = React.useState("");
-  const [email, setEmail] = React.useState("");
-  const [password, setPassword] = React.useState("");
+  const queryClient = useQueryClient();
+  const name = React.useRef<HTMLInputElement>(null);
+  const email = React.useRef<HTMLInputElement>(null);
+  const password = React.useRef<HTMLInputElement>(null);
+  const submitting = React.useRef(false);
   const [loading, setLoading] = React.useState(false);
-  // Cuando Supabase requiere confirmación por email no hay sesión todavía:
-  // pasamos a un estado "revisá tu correo" en vez de navegar al dashboard.
+  const [error, setError] = React.useState<RegistrationError | null>(null);
   const [sentTo, setSentTo] = React.useState<string | null>(null);
+  const [fullName, setFullName] = React.useState("");
 
-  const canSubmit = name.trim() !== "" && email !== "" && password !== "";
-
-  // Ensure an org+user exist para el usuario recién autenticado.
-  async function bootstrapAndGo() {
-    try {
-      await api.post("/api/v1/auth/bootstrap");
-    } catch {
-      // Non-fatal: /me surfaces a clear error si algo falta.
+  function showError(problem: RegistrationError) {
+    setError(problem);
+    if (problem.field) {
+      const fields = { name, email, password };
+      fields[problem.field].current?.focus();
     }
-    router.push("/dashboard");
-    router.refresh();
   }
 
-  async function handleSignup() {
-    if (!canSubmit) return;
-    setLoading(true);
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        data: { full_name: name.trim() },
-        emailRedirectTo: `${window.location.origin}/auth/callback?next=/dashboard`,
-      },
-    });
-    setLoading(false);
-    if (error) {
-      toast.error(error.message);
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (
+      submitting.current ||
+      !name.current ||
+      !email.current ||
+      !password.current
+    )
       return;
+    const displayName = name.current.value.trim();
+    const address = email.current.value.trim();
+    if (!displayName) {
+      return showError({ field: "name", message: "Ingresá tu nombre." });
     }
-    // Con confirmación de email activada, signUp no devuelve session.
-    if (data.session) {
-      await bootstrapAndGo();
-    } else {
-      setSentTo(email);
+    if (!email.current.validity.valid) {
+      return showError({
+        field: "email",
+        message: "Ingresá un correo electrónico válido.",
+      });
     }
+    if (password.current.value.length < MIN_PASSWORD_LENGTH) {
+      return showError({
+        field: "password",
+        message: "La contraseña es demasiado corta.",
+      });
+    }
+
+    submitting.current = true;
+    setLoading(true);
+    setError(null);
+    try {
+      const { data, error: authError } = await createClient().auth.signUp({
+        email: address,
+        password: password.current.value,
+        options: {
+          data: { full_name: displayName },
+          emailRedirectTo: `${window.location.origin}/auth/callback?next=/dashboard`,
+        },
+      });
+      if (authError) {
+        showError(registrationError(authError));
+      } else if (data.session) {
+        queryClient.clear();
+        try {
+          await api.post("/api/v1/auth/bootstrap");
+        } catch {
+          // BootstrapGate vuelve a intentar al ingresar al área privada.
+        }
+        router.replace("/dashboard");
+        router.refresh();
+        return;
+      } else {
+        setFullName(displayName);
+        setSentTo(address);
+      }
+    } catch {
+      showError({ message: connectionError });
+    }
+    submitting.current = false;
+    setLoading(false);
   }
 
-  async function handleOAuth(provider: "google" | "github") {
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider,
-      options: {
-        redirectTo: `${window.location.origin}/auth/callback?next=/dashboard`,
-      },
-    });
-    if (error) toast.error(error.message);
-  }
-
-  // Estado post-registro: confirmación pendiente por email.
   if (sentTo) {
     return (
-      <Card>
-        <CardHeader className="text-center">
-          <CardTitle className="text-xl">Revisá tu correo</CardTitle>
-          <CardDescription>
-            Te enviamos un enlace de confirmación a{" "}
-            <span className="font-medium text-foreground">{sentTo}</span>. Hacé
-            clic en él para activar tu cuenta.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <p className="text-center text-sm text-muted-foreground">
-            ¿No lo ves? Revisá spam o{" "}
-            <button
-              type="button"
-              onClick={() => setSentTo(null)}
-              className="text-primary hover:underline"
-            >
-              probá con otro email
-            </button>
-            .
-          </p>
-          <Button asChild variant="outline" className="w-full">
-            <Link href="/login">Volver a iniciar sesión</Link>
-          </Button>
-        </CardContent>
-      </Card>
+      <section className={styles.form} aria-labelledby="confirm-title">
+        <span className={styles.success} aria-hidden="true">
+          <MailCheck />
+        </span>
+        <h1
+          id="confirm-title"
+          className={styles.intro}
+          tabIndex={-1}
+          ref={(title) => title?.focus()}
+        >
+          Revisá tu correo
+        </h1>
+        <p className={styles.description}>
+          Te enviamos un enlace a{" "}
+          <strong className="break-words">{sentTo}</strong>. Abrilo en este
+          navegador para activar tu cuenta. Si no lo ves, revisá la carpeta de
+          spam.
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          size="pill"
+          className={styles.secondary}
+          onClick={() => setSentTo(null)}
+        >
+          Usar otro correo
+        </Button>
+        <p className={styles.register}>
+          <Link href="/login">Volver a iniciar sesión</Link>
+        </p>
+      </section>
     );
   }
 
   return (
-    <Card>
-      <CardHeader className="text-center">
-        <CardTitle className="text-xl">Creá tu cuenta</CardTitle>
-        <CardDescription>
-          Empezá a mejorar tus agentes con Insyta
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {/* OAuth (oculto hasta configurar providers — ver OAUTH_ENABLED) */}
-        {OAUTH_ENABLED ? (
-          <>
-            <div className="space-y-2">
-              <Button
-                variant="outline"
-                className="w-full"
-                onClick={() => handleOAuth("google")}
-              >
-                <GoogleIcon className="h-4 w-4" />
-                Registrarse con Google
-              </Button>
-              <Button
-                variant="outline"
-                className="w-full"
-                onClick={() => handleOAuth("github")}
-              >
-                <GithubIcon className="h-4 w-4" />
-                Registrarse con GitHub
-              </Button>
-            </div>
-
-            {/* Divisor */}
-            <div className="flex items-center gap-3 text-xs text-muted-foreground">
-              <span className="h-px flex-1 bg-border" />o
-              <span className="h-px flex-1 bg-border" />
-            </div>
-          </>
-        ) : null}
-
-        {/* Form */}
-        <div className="space-y-2">
-          <Label htmlFor="name">Nombre</Label>
-          <Input
-            id="name"
-            placeholder="Tu nombre"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="email">Email</Label>
-          <Input
-            id="email"
-            type="email"
-            placeholder="tu@email.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="password">Contraseña</Label>
-          <Input
-            id="password"
-            type="password"
-            placeholder="Mínimo 8 caracteres"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") handleSignup();
-            }}
-          />
-        </div>
-
-        <Button
-          className="w-full"
-          onClick={handleSignup}
-          disabled={loading || !canSubmit}
-        >
-          {loading ? "Creando cuenta…" : "Crear cuenta"}
-        </Button>
-
-        <p className="text-center text-xs text-muted-foreground">
-          Al registrarte aceptás los términos y la política de privacidad.
+    <form
+      className={styles.form}
+      aria-labelledby="register-title"
+      method="post"
+      noValidate
+      onSubmit={handleSubmit}
+    >
+      <h1 id="register-title">Creá tu cuenta</h1>
+      <div className={styles.field}>
+        <Label htmlFor="name">Nombre</Label>
+        <Input
+          ref={name}
+          id="name"
+          name="name"
+          autoComplete="name"
+          placeholder="Tu nombre"
+          required
+          defaultValue={fullName}
+          readOnly={loading}
+          aria-invalid={error?.field === "name"}
+          aria-describedby={
+            error?.field === "name" ? "register-error" : undefined
+          }
+          onChange={() => setError(null)}
+        />
+      </div>
+      <div className={styles.field}>
+        <Label htmlFor="email">Correo electrónico</Label>
+        <Input
+          ref={email}
+          id="email"
+          name="email"
+          type="email"
+          autoComplete="email"
+          autoCapitalize="none"
+          spellCheck={false}
+          placeholder="tu@email.com"
+          required
+          autoFocus={Boolean(fullName)}
+          readOnly={loading}
+          aria-invalid={error?.field === "email"}
+          aria-describedby={
+            error?.field === "email" ? "register-error" : undefined
+          }
+          onChange={() => setError(null)}
+        />
+      </div>
+      <div className={styles.field}>
+        <Label htmlFor="password">Contraseña</Label>
+        <PasswordInput
+          ref={password}
+          id="password"
+          name="password"
+          minLength={MIN_PASSWORD_LENGTH}
+          autoComplete="new-password"
+          required
+          readOnly={loading}
+          aria-invalid={error?.field === "password"}
+          aria-describedby={
+            error?.field === "password"
+              ? "password-requirement register-error"
+              : "password-requirement"
+          }
+          onChange={() => setError(null)}
+        />
+        <p id="password-requirement" className={styles.hint}>
+          Mínimo {MIN_PASSWORD_LENGTH} caracteres.
         </p>
-
-        <p className="text-center text-sm text-muted-foreground">
-          ¿Ya tenés cuenta?{" "}
-          <Link href="/login" className="text-primary hover:underline">
-            Iniciá sesión
-          </Link>
+      </div>
+      {error && (
+        <p id="register-error" role="alert" className={styles.error}>
+          {error.message}
         </p>
-      </CardContent>
-    </Card>
+      )}
+      <SubmitButton loading={loading} pending="Creando cuenta…">
+        Crear cuenta
+      </SubmitButton>
+      <p className={`${styles.hint} mt-3 text-center`}>
+        Al registrarte aceptás los términos y la política de privacidad.
+      </p>
+      <p className={styles.register}>
+        ¿Ya tenés cuenta? <Link href="/login">Iniciá sesión</Link>
+      </p>
+    </form>
   );
 }
