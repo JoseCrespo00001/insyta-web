@@ -2,30 +2,24 @@
 
 import Link from "next/link";
 import {
-  AlertTriangle,
   ArrowRight,
   Bell,
   ClipboardList,
   FileUp,
   Loader2,
   MessageSquare,
-  Smile,
   Sparkles,
-  TrendingDown,
-  TrendingUp,
   Upload,
-  Workflow,
 } from "lucide-react";
 
-import { ScoreBadge } from "@/components/shared/score-badge";
+import { improvementsHref, projectLabel } from "../improvements/links";
+import { MetricCard } from "@/components/shared/metric-card";
+import { ProjectCard } from "@/components/shared/project-card";
+import { QueryError } from "@/components/shared/query-error";
+import { SatisfactionBreakdown } from "@/components/shared/satisfaction";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { useDashboard } from "@/lib/queries";
 
@@ -71,58 +65,12 @@ type DashboardData = {
   }>;
 };
 
-const SAT_META = [
-  { key: "satisfecho", label: "Satisfecho", bar: "bg-score-good" },
-  { key: "neutral", label: "Neutral", bar: "bg-score-risk" },
-  { key: "insatisfecho", label: "Insatisfecho", bar: "bg-score-critical" },
-] as const;
-
 const ACTIVITY_ICON: Record<ActivityKind, typeof Bell> = {
   alert: Bell,
   audit: ClipboardList,
   improvement: Sparkles,
   upload: Upload,
 };
-
-function ScoreDelta({ delta }: { delta: number | null }) {
-  if (delta === null) return null;
-  const up = delta >= 0;
-  const Icon = up ? TrendingUp : TrendingDown;
-  return (
-    <span
-      className={`inline-flex items-center gap-1 text-xs font-medium ${
-        up ? "text-score-good" : "text-score-critical"
-      }`}
-    >
-      <Icon className="h-3.5 w-3.5" />
-      {up ? "+" : ""}
-      {delta}
-    </span>
-  );
-}
-
-const EMPTY: DashboardData = {
-  overview: {
-    conversationsEvaluated: 0,
-    avgScore: null,
-    auditsRun: 0,
-    improvementsApplied: 0,
-    suggestionsOpen: 0,
-    satisfaction: {},
-  },
-  quality: {
-    hallucinations: 0,
-    flaggedMessages: 0,
-    conversationsWithIssues: 0,
-    leads: 0,
-    unresolved: 0,
-    issuesByType: {},
-    topics: [],
-  },
-  projectSummaries: [],
-  recentActivity: [],
-};
-
 const ISSUE_LABELS: Record<string, string> = {
   alucinacion: "Alucinación",
   error_politica: "Error de política",
@@ -132,426 +80,331 @@ const ISSUE_LABELS: Record<string, string> = {
   tono: "Tono",
 };
 
+function Ranking({
+  title,
+  items,
+}: {
+  title: string;
+  items: [string, number][];
+}) {
+  const max = Math.max(...items.map(([, value]) => value), 1);
+  return (
+    <Card className="space-y-4 p-5">
+      <h2 className="font-semibold tracking-tight">{title}</h2>
+      <ol className="space-y-3">
+        {items.map(([label, count]) => (
+          <li
+            key={label}
+            className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 text-sm"
+          >
+            <span className="break-words first-letter:uppercase">{label}</span>
+            <span className="font-semibold tabular-nums">{count}</span>
+            <div
+              aria-hidden
+              className="col-span-2 h-1.5 overflow-hidden rounded-full bg-muted"
+            >
+              <div
+                className="h-full rounded-full bg-brand-text"
+                style={{ width: `${(count / max) * 100}%` }}
+              />
+            </div>
+          </li>
+        ))}
+      </ol>
+    </Card>
+  );
+}
+
+function ScoreCard({ overview }: { overview: DashboardData["overview"] }) {
+  const { avgScore, suggestionsOpen } = overview;
+  return (
+    <Card className="flex flex-col justify-between gap-5 border-transparent bg-brand-ink p-6 text-white dark:border-border">
+      <h2 className="font-semibold">Puntaje promedio</h2>
+      <div className="relative mx-auto grid size-36 place-items-center">
+        <svg
+          viewBox="0 0 120 120"
+          className="absolute inset-0 -rotate-90"
+          aria-hidden
+        >
+          <circle
+            cx="60"
+            cy="60"
+            r="54"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="9"
+            className="text-white/15"
+          />
+          {avgScore != null && avgScore > 0 && (
+            <circle
+              cx="60"
+              cy="60"
+              r="54"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="9"
+              pathLength="100"
+              strokeDasharray={`${avgScore} 100`}
+              strokeLinecap="round"
+              className="text-primary"
+            />
+          )}
+        </svg>
+        {avgScore == null ? (
+          <span className="text-sm text-white/80">Sin evaluar</span>
+        ) : (
+          <p className="text-center text-5xl font-bold tabular-nums tracking-tight">
+            {avgScore}
+            <span className="block text-sm font-medium tracking-normal text-white/75">
+              de 100
+            </span>
+          </p>
+        )}
+      </div>
+      {suggestionsOpen > 0 ? (
+        <Link
+          href="/improvements"
+          className="flex min-h-11 items-center justify-between gap-2 rounded-xl bg-white/10 px-3 text-sm font-semibold text-primary hover:bg-white/15 focus-visible:outline-primary"
+        >
+          {suggestionsOpen}{" "}
+          {suggestionsOpen === 1
+            ? "sugerencia pendiente"
+            : "sugerencias pendientes"}
+          <ArrowRight className="size-4 shrink-0" aria-hidden />
+        </Link>
+      ) : (
+        <p className="text-center text-sm text-white/75">
+          Sin sugerencias pendientes
+        </p>
+      )}
+    </Card>
+  );
+}
+
 export default function DashboardPage() {
-  const { data, isLoading } = useDashboard();
-  const d = (data as DashboardData | undefined) ?? EMPTY;
-  const ov = d.overview;
+  const { data, isLoading, error, refetch } = useDashboard();
+  const d = data as DashboardData | undefined;
+  if (isLoading) {
+    return (
+      <div role="status" className="space-y-5">
+        <h1 className="text-3xl font-bold">Dashboard</h1>
+        <span className="sr-only">Cargando dashboard…</span>
+        <div aria-hidden className="grid gap-4 sm:grid-cols-3">
+          <Skeleton className="h-72 rounded-card bg-border motion-reduce:animate-none" />
+          <div className="grid grid-cols-3 gap-4 sm:col-span-2">
+            {[0, 1, 2].map((key) => (
+              <Skeleton
+                key={key}
+                className="h-32 rounded-card bg-border motion-reduce:animate-none"
+              />
+            ))}
+            <Skeleton className="col-span-full h-36 rounded-card bg-border motion-reduce:animate-none" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (error || !d) return <QueryError error={error} retry={() => refetch()} />;
 
-  const overviewCards = [
-    {
-      label: "Conversaciones evaluadas",
-      value: ov.conversationsEvaluated,
-      icon: MessageSquare,
-      sub: "evaluadas en total",
-    },
-    {
-      label: "Score promedio",
-      value: ov.avgScore ?? "—",
-      icon: TrendingUp,
-      delta: null as number | null,
-    },
-    {
-      label: "Auditorías corridas",
-      value: ov.auditsRun,
-      icon: ClipboardList,
-      sub: `${d.projectSummaries.filter((p) => p.auditStatus === "running").length} en curso`,
-    },
-    {
-      label: "Mejoras aplicadas",
-      value: ov.improvementsApplied,
-      icon: Sparkles,
-      sub: `${ov.suggestionsOpen} sugerencias abiertas`,
-    },
-  ] as const;
-
-  const running = d.projectSummaries.filter((p) => p.auditStatus === "running");
-  const sat = {
-    satisfecho: ov.satisfaction.satisfecho ?? 0,
-    neutral: ov.satisfaction.neutral ?? 0,
-    insatisfecho: ov.satisfaction.insatisfecho ?? 0,
-  };
-  const satTotal = sat.satisfecho + sat.neutral + sat.insatisfecho || 1;
-  const totalSuggestions = ov.suggestionsOpen;
-  const q = d.quality ?? EMPTY.quality!;
-  const qualityCards = [
-    {
-      label: "Alucinaciones",
-      value: q.hallucinations,
-      icon: AlertTriangle,
-      intent: q.hallucinations > 0 ? ("bad" as const) : ("neutral" as const),
-      sub: "mensajes con dato inventado",
-    },
+  const {
+    overview: ov,
+    quality: q,
+    projectSummaries: projects,
+    recentActivity,
+  } = d;
+  const issues = Object.entries(q?.issuesByType ?? {}).sort(
+    (a, b) => b[1] - a[1],
+  );
+  const needsProject = projects.length === 0;
+  const hasData =
+    projects.some((p) => p.auditStatus === "running") ||
+    ov.conversationsEvaluated > 0 ||
+    ov.auditsRun > 0 ||
+    ov.improvementsApplied > 0 ||
+    ov.suggestionsOpen > 0;
+  const metrics = q && [
     {
       label: "Mensajes marcados",
-      value: q.flaggedMessages,
-      icon: MessageSquare,
-      intent: q.flaggedMessages > 0 ? ("warn" as const) : ("neutral" as const),
-      sub: `${q.conversationsWithIssues} conversaciones afectadas`,
+      count: q.flaggedMessages,
+      tone: "text-risk-text",
     },
+    { label: "Conversaciones afectadas", count: q.conversationsWithIssues },
     {
-      label: "Potenciales clientes",
-      value: q.leads,
-      icon: TrendingUp,
-      intent: "good" as const,
-      sub: "resueltas + satisfechas",
+      label: "Alucinaciones",
+      count: q.hallucinations,
+      tone: "text-critical-text",
     },
-    {
-      label: "Sin resolver",
-      value: q.unresolved,
-      icon: TrendingDown,
-      intent: q.unresolved > 0 ? ("bad" as const) : ("neutral" as const),
-      sub: "el agente no cerró",
-    },
+    { label: "Sin resolver", count: q.unresolved, tone: "text-critical-text" },
+    { label: "Clientes potenciales", count: q.leads, tone: "text-brand-text" },
   ];
-  const topIssues = Object.entries(q.issuesByType).sort((a, b) => b[1] - a[1]);
-
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
-          <p className="text-muted-foreground">
-            Resumen de tus agentes, auditorías y mejoras.
-          </p>
-        </div>
-        <Button asChild>
-          <Link href="/projects">
-            <FileUp className="h-4 w-4" />
-            Subir conversaciones
-          </Link>
-        </Button>
-      </div>
-
-      {/* Overview */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {overviewCards.map((item) => (
-          <Card key={item.label}>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardDescription>{item.label}</CardDescription>
-              <item.icon className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent className="space-y-1">
-              <p className="text-3xl font-bold tracking-tight">{item.value}</p>
-              {"delta" in item && item.delta !== null ? (
-                <ScoreDelta delta={item.delta} />
-              ) : (
-                <p className="text-xs text-muted-foreground">
-                  {"sub" in item ? item.sub : ""}
-                </p>
-              )}
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
-      {/* Datos clave de calidad (agregados de los veredictos del judge) */}
-      <section className="space-y-3">
-        <h2 className="flex items-center gap-2 text-sm font-semibold">
-          <Sparkles className="h-4 w-4 text-primary" />
-          Datos clave de calidad
-        </h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {qualityCards.map((item) => (
-            <Card key={item.label}>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardDescription>{item.label}</CardDescription>
-                <item.icon
-                  className={`h-4 w-4 ${
-                    item.intent === "bad"
-                      ? "text-score-critical"
-                      : item.intent === "warn"
-                        ? "text-score-risk"
-                        : item.intent === "good"
-                          ? "text-score-good"
-                          : "text-muted-foreground"
-                  }`}
-                />
-              </CardHeader>
-              <CardContent className="space-y-1">
-                <p
-                  className={`text-3xl font-bold tracking-tight ${
-                    item.intent === "bad" && item.value > 0
-                      ? "text-score-critical"
-                      : item.intent === "good" && item.value > 0
-                        ? "text-score-good"
-                        : ""
-                  }`}
-                >
-                  {item.value}
-                </p>
-                <p className="text-xs text-muted-foreground">{item.sub}</p>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-        {(topIssues.length > 0 || q.topics.length > 0) && (
-          <div className="grid gap-4 lg:grid-cols-2">
-            {topIssues.length > 0 && (
-              <Card>
-                <CardContent className="space-y-2 p-4">
-                  <h3 className="text-sm font-semibold">
-                    Problemas detectados
-                  </h3>
-                  {topIssues.map(([type, count]) => (
-                    <div
-                      key={type}
-                      className="flex items-center justify-between text-sm"
-                    >
-                      <span>{ISSUE_LABELS[type] ?? type}</span>
-                      <span className="font-semibold text-muted-foreground">
-                        {count}
-                      </span>
-                    </div>
-                  ))}
-                </CardContent>
-              </Card>
-            )}
-            {q.topics.length > 0 && (
-              <Card>
-                <CardContent className="space-y-2 p-4">
-                  <h3 className="text-sm font-semibold">
-                    Temas más frecuentes
-                  </h3>
-                  {q.topics.map((t) => (
-                    <div
-                      key={t.topic}
-                      className="flex items-center justify-between text-sm"
-                    >
-                      <span className="truncate">{t.topic}</span>
-                      <span className="font-semibold text-muted-foreground">
-                        {t.count}
-                      </span>
-                    </div>
-                  ))}
-                </CardContent>
-              </Card>
-            )}
-          </div>
+    <div className="mx-auto max-w-screen-2xl space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
+        {hasData && (
+          <Button asChild>
+            <Link href="/projects">
+              <FileUp aria-hidden />
+              Subir conversaciones
+            </Link>
+          </Button>
         )}
-      </section>
-
-      {/* Satisfacción global + Requiere atención */}
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardContent className="space-y-3 p-4">
-            <h2 className="flex items-center gap-2 text-sm font-semibold">
-              <Smile className="h-4 w-4 text-muted-foreground" />
-              Satisfacción global · {satTotal} conversaciones
-            </h2>
-            <div className="space-y-2.5">
-              {SAT_META.map(({ key, label, bar }) => {
-                const count = sat[key];
-                const pct = Math.round((count / satTotal) * 100);
-                return (
-                  <div key={key} className="space-y-1">
-                    <div className="flex items-center justify-between text-sm">
-                      <span>{label}</span>
-                      <span className="text-muted-foreground">
-                        {count} ({pct}%)
-                      </span>
+      </div>
+      {hasData ? (
+        <div className="grid gap-4 lg:grid-cols-3">
+          <ScoreCard overview={ov} />
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:col-span-2 [&>*:first-child]:col-span-2 sm:[&>*:first-child]:col-span-1">
+            <MetricCard
+              label="Conversaciones evaluadas"
+              icon={MessageSquare}
+              value={ov.conversationsEvaluated}
+            />
+            <MetricCard
+              label="Auditorías"
+              icon={ClipboardList}
+              value={ov.auditsRun}
+            />
+            <MetricCard
+              label="Mejoras aplicadas"
+              icon={Sparkles}
+              value={ov.improvementsApplied}
+            />
+            <Card className="col-span-full p-5">
+              <SatisfactionBreakdown counts={ov.satisfaction} />
+            </Card>
+          </div>
+          {q && metrics && ov.conversationsEvaluated > 0 && (
+            <div className="grid gap-4 sm:grid-cols-[repeat(auto-fit,minmax(17rem,1fr))] lg:col-span-3">
+              <Card className="p-5">
+                <h2 className="font-semibold tracking-tight">Calidad</h2>
+                <dl className="mt-2 divide-y text-sm">
+                  {metrics.map(({ label, count, tone }) => (
+                    <div
+                      key={label}
+                      className="flex items-center justify-between gap-2 py-2.5"
+                    >
+                      <dt>{label}</dt>
+                      <dd
+                        className={`font-semibold tabular-nums ${count ? (tone ?? "") : "text-muted-foreground"}`}
+                      >
+                        {count}
+                      </dd>
                     </div>
-                    <div className="h-2 overflow-hidden rounded-full bg-muted">
-                      <div
-                        className={`h-full rounded-full ${bar}`}
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="space-y-3 p-4">
-            <h2 className="flex items-center gap-2 text-sm font-semibold">
-              <AlertTriangle className="h-4 w-4 text-muted-foreground" />
-              Requiere atención
-            </h2>
-            <div className="space-y-2">
-              {totalSuggestions > 0 ? (
-                <AttentionRow
-                  icon={Sparkles}
-                  intent="primary"
-                  text={`${totalSuggestions} sugerencias de mejora sin revisar`}
-                  href="/improvements"
+                  ))}
+                </dl>
+              </Card>
+              {issues.length > 0 && (
+                <Ranking
+                  title="Problemas detectados"
+                  items={issues.map(([key, count]) => [
+                    ISSUE_LABELS[key] ?? key.replaceAll("_", " "),
+                    count,
+                  ])}
                 />
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  {isLoading
-                    ? "Cargando…"
-                    : "Todo en orden. No hay nada que requiera atención."}
-                </p>
+              )}
+              {q.topics.length > 0 && (
+                <Ranking
+                  title="Temas frecuentes"
+                  items={q.topics.map(({ topic, count }) => [topic, count])}
+                />
               )}
             </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Auditorías en curso */}
-      {running.length > 0 ? (
-        <Card className="border-primary/30 bg-primary/5">
-          <CardContent className="space-y-3 p-4">
-            <div className="flex items-center gap-2 text-sm font-medium">
-              <Loader2 className="h-4 w-4 animate-spin text-primary" />
-              {running.length} auditoría{running.length > 1 ? "s" : ""} en curso
-            </div>
-          </CardContent>
-        </Card>
-      ) : null}
-
-      {/* Por proyecto */}
-      <section className="space-y-3">
-        <h2 className="text-sm font-semibold">Por proyecto</h2>
-        <div className="grid gap-4 lg:grid-cols-2">
-          {d.projectSummaries.map((p) => (
-            <Card key={p.publicId}>
-              <CardHeader>
-                <div className="flex items-start justify-between gap-2">
-                  <CardTitle className="text-base">
-                    <Link
-                      href={`/projects/${p.publicId}`}
-                      className="hover:underline"
-                    >
-                      {p.name}
-                    </Link>
-                  </CardTitle>
-                  <ScoreBadge score={p.score} />
-                </div>
-                <CardDescription>
-                  {p.auditStatus === "running" ? (
-                    <span className="inline-flex items-center gap-1 text-primary">
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      Auditoría en curso
-                    </span>
-                  ) : p.lastAuditAt ? (
-                    <>Última auditoría: {formatDate(p.lastAuditAt)}</>
-                  ) : (
-                    <>Sin auditorías todavía</>
-                  )}
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3">
-                  <Metric
-                    icon={MessageSquare}
-                    value={p.conversations}
-                    label="Conv."
-                  />
-                  <Metric icon={Workflow} value={p.flujos} label="Flujos" />
-                  <Metric
-                    icon={Sparkles}
-                    value={p.suggestionsOpen}
-                    label="Sugerencias"
-                  />
-                </div>
-                {p.suggestionsOpen > 0 ? (
-                  <Link
-                    href="/improvements"
-                    className="mt-3 inline-block text-sm text-primary hover:underline"
-                  >
-                    {p.suggestionsOpen} sugerencias de mejora abiertas →
-                  </Link>
-                ) : null}
-              </CardContent>
-            </Card>
-          ))}
-          {d.projectSummaries.length === 0 ? (
-            <Card>
-              <CardContent className="py-12 text-center text-sm text-muted-foreground">
-                {isLoading
-                  ? "Cargando proyectos…"
-                  : "Todavía no hay proyectos. Creá uno y subí un CSV."}
-              </CardContent>
-            </Card>
-          ) : null}
+          )}
         </div>
-      </section>
-
-      {/* Actividad reciente */}
-      <section className="space-y-3">
-        <h2 className="text-sm font-semibold">Actividad reciente</h2>
-        <Card>
-          <CardContent className="divide-y p-0">
-            {d.recentActivity.length === 0 ? (
-              <p className="p-4 text-sm text-muted-foreground">
-                Sin actividad aún.
-              </p>
-            ) : (
-              d.recentActivity.map((a) => {
-                const Icon = ACTIVITY_ICON[a.kind] ?? Bell;
-                return (
-                  <div key={a.id} className="flex items-start gap-3 p-4">
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted">
-                      <Icon className="h-4 w-4 text-muted-foreground" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-sm">{a.text}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {formatDateTime(a.at)}
-                      </p>
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </CardContent>
+      ) : (
+        <Card className="flex flex-wrap items-center justify-between gap-5 bg-brand-ink p-7 text-white">
+          <div className="space-y-1">
+            <h2 className="text-xl font-semibold">
+              {needsProject ? "Tu primer proyecto" : "Tu primera auditoría"}
+            </h2>
+            <p className="text-sm text-white/80">
+              {needsProject
+                ? "Creá un proyecto para subir conversaciones."
+                : "Elegí un proyecto, cargá un CSV y seleccioná qué evaluar."}
+            </p>
+          </div>
+          <Button asChild>
+            <Link href="/projects">
+              Ir a proyectos <ArrowRight aria-hidden />
+            </Link>
+          </Button>
         </Card>
-      </section>
-    </div>
-  );
-}
+      )}
 
-function AttentionRow({
-  icon: Icon,
-  text,
-  href,
-  intent,
-}: {
-  icon: typeof Bell;
-  text: string;
-  href: string;
-  intent: "bad" | "primary";
-}) {
-  return (
-    <Link
-      href={href}
-      className="flex items-center gap-3 rounded-lg border p-3 transition-colors hover:bg-muted"
-    >
-      <div
-        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
-          intent === "bad"
-            ? "bg-score-critical/15 text-score-critical"
-            : "bg-primary/15 text-primary"
-        }`}
-      >
-        <Icon className="h-4 w-4" />
-      </div>
-      <span className="min-w-0 flex-1 truncate text-sm">{text}</span>
-      <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-    </Link>
-  );
-}
-
-function Metric({
-  icon: Icon,
-  value,
-  label,
-  highlight,
-}: {
-  icon: typeof Bell;
-  value: number;
-  label: string;
-  highlight?: boolean;
-}) {
-  return (
-    <div className="flex items-center gap-2">
-      <Icon
-        className={`h-4 w-4 ${highlight ? "text-score-critical" : "text-muted-foreground"}`}
-      />
-      <span className="font-semibold">{value}</span>
-      <span className="text-muted-foreground">{label}</span>
+      {!needsProject && (
+        <section className="space-y-3">
+          <h2 className="text-lg font-semibold tracking-tight">Proyectos</h2>
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {projects.map((p) => (
+              <ProjectCard
+                key={p.publicId}
+                project={p}
+                actions={
+                  p.suggestionsOpen > 0 && (
+                    <Link
+                      href={improvementsHref(p.publicId)}
+                      aria-label={`${p.suggestionsOpen} ${p.suggestionsOpen === 1 ? "sugerencia" : "sugerencias"} de ${projectLabel(p, projects)}`}
+                      className="inline-flex min-h-11 items-center gap-2 rounded-full bg-secondary px-3 text-sm font-bold text-secondary-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    >
+                      {p.suggestionsOpen}{" "}
+                      {p.suggestionsOpen === 1 ? "sugerencia" : "sugerencias"}{" "}
+                      <ArrowRight aria-hidden className="size-4" />
+                    </Link>
+                  )
+                }
+              >
+                {projectLabel(p, projects) !== p.name && (
+                  <p className="break-all text-xs">{p.publicId}</p>
+                )}
+                <p>
+                  {p.conversations}{" "}
+                  {p.conversations === 1 ? "conversación" : "conversaciones"} ·{" "}
+                  {p.flujos} {p.flujos === 1 ? "flujo" : "flujos"}
+                </p>
+                {p.auditStatus === "running" ? (
+                  <span className="mt-1 inline-flex items-center gap-1 font-semibold text-brand-text">
+                    <Loader2
+                      aria-hidden
+                      className="size-4 motion-safe:animate-spin"
+                    />{" "}
+                    Auditoría en curso
+                  </span>
+                ) : (
+                  p.lastAuditAt && (
+                    <p>Última auditoría · {formatDate(p.lastAuditAt)}</p>
+                  )
+                )}
+              </ProjectCard>
+            ))}
+          </div>
+        </section>
+      )}
+      {recentActivity.length > 0 && (
+        <section className="space-y-3">
+          <h2 className="text-lg font-semibold tracking-tight">
+            Actividad reciente
+          </h2>
+          <Card className="divide-y px-5">
+            {recentActivity.map((a) => {
+              const Icon = ACTIVITY_ICON[a.kind] ?? Bell;
+              return (
+                <div key={a.id} className="flex items-center gap-3 py-4">
+                  <Icon
+                    aria-hidden
+                    className="size-4 shrink-0 text-brand-text"
+                  />
+                  <div className="flex min-w-0 flex-1 flex-wrap justify-between gap-x-3 gap-y-1 text-sm">
+                    <p className="min-w-0 break-words">{a.text}</p>
+                    <time className="text-muted-foreground" dateTime={a.at}>
+                      {formatDateTime(a.at)}
+                    </time>
+                  </div>
+                </div>
+              );
+            })}
+          </Card>
+        </section>
+      )}
     </div>
   );
 }

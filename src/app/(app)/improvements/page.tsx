@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 
 import { ImprovementsView } from "./improvements-view";
@@ -7,5 +8,9 @@ export const metadata: Metadata = {
 };
 
 export default function ImprovementsPage() {
-  return <ImprovementsView />;
+  return (
+    <Suspense fallback={<p role="status">Cargando mejoras…</p>}>
+      <ImprovementsView />
+    </Suspense>
+  );
 }

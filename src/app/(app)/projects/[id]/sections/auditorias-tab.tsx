@@ -1,4 +1,5 @@
 import * as React from "react";
+import { useSearchParams } from "next/navigation";
 import { ArrowLeft, ClipboardList, Plus } from "lucide-react";
 
 import { ReportActions } from "./report-actions";
@@ -27,7 +28,17 @@ export function AuditoriasTab({
   onArchiveAudit: (id: string) => void;
   onDeleteAudit: (id: string) => void;
 }) {
-  const [viewing, setViewing] = React.useState<Audit | null>(null);
+  const params = useSearchParams();
+  const viewing = audits.find((a) => a.id === params.get("audit"));
+  function setViewing(next: Audit | null, kanban = false) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", "auditorias");
+    if (next) url.searchParams.set("audit", next.id);
+    else url.searchParams.delete("audit");
+    if (kanban) url.searchParams.set("view", "kanban");
+    else url.searchParams.delete("view");
+    window.history.replaceState(null, "", url);
+  }
   const [viewingConv, setViewingConv] = React.useState<Conversation | null>(
     null,
   );

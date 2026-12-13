@@ -21,7 +21,7 @@
     --secondary-foreground: 215 100% 5%;
 
     --muted: 150 20% 96%;
-    --muted-foreground: 215 15% 45%;
+    --muted-foreground: 215 15% 39%;
 
     --accent: 150 20% 96%;
     --accent-foreground: 215 100% 5%;
@@ -31,14 +31,19 @@
 
     --border: 214 20% 90%;
     --input: 214 20% 90%;
-    --ring: 137 72% 66%;              /* verde */
+    --ring: 153 76% 29%;
 
-    /* Score 0-100 (ver 08-branding/colors.md) */
-    --score-good: 137 72% 66%;        /* >80  verde */
-    --score-risk: 38 92% 50%;         /* 50-80 ámbar */
+    /* Colores de indicadores. Para texto usar las variantes de contraste. */
+    --score-good: 137 72% 66%;        /* >=80 verde */
+    --score-risk: 38 92% 50%;         /* 50-79 ámbar */
     --score-critical: 0 84% 60%;      /* <50  rojo */
 
     --radius: 0.5rem;
+    --radius-card: 1.5rem;
+    --brand-ink: 215 100% 5%;
+    --brand-text: 153 76% 23%;
+    --critical-text: 0 70% 41%;
+    --risk-text: 32 92% 31%;
   }
 
   .dark {
@@ -58,7 +63,10 @@
     --secondary-foreground: 0 0% 100%;
 
     --muted: 215 40% 16%;
-    --muted-foreground: 215 20% 65%;
+    --muted-foreground: 215 20% 74%;
+    --brand-text: 137 72% 66%;
+    --critical-text: 0 90% 76%;
+    --risk-text: 41 96% 68%;
 
     --accent: 215 40% 16%;
     --accent-foreground: 0 0% 100%;

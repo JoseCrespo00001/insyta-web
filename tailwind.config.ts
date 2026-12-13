@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import animate from "tailwindcss-animate";
 
 const config: Config = {
   darkMode: "class",
@@ -16,6 +17,10 @@ const config: Config = {
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
+        "brand-ink": "hsl(var(--brand-ink))",
+        "brand-text": "hsl(var(--brand-text))",
+        "critical-text": "hsl(var(--critical-text))",
+        "risk-text": "hsl(var(--risk-text))",
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
         primary: {
@@ -56,6 +61,7 @@ const config: Config = {
         sans: ["var(--font-urbanist)", "system-ui", "sans-serif"],
       },
       borderRadius: {
+        card: "var(--radius-card)",
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",
@@ -84,7 +90,7 @@ const config: Config = {
       },
     },
   },
-  plugins: [require("tailwindcss-animate")],
+  plugins: [animate],
 };
 
 export default config;

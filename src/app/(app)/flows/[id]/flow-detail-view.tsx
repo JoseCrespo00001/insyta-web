@@ -1,7 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { improvementsHref } from "../../improvements/links";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -22,9 +24,9 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { FlujoPlayground } from "@/app/(app)/improvements/flujo-playground";
 import { FlujoGraph } from "@/app/(app)/projects/[id]/sections/flujo-graph";
 import { FlowVersionHistory } from "./flow-version-history";
+import { QueryError } from "@/components/shared/query-error";
 import { SuggestionExtras } from "@/components/shared/suggestion-extras";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -160,10 +162,17 @@ function LlmSuggestion({
 
 export function FlowDetailView({ flowId }: { flowId: string }) {
   const router = useRouter();
-  const { data: flujo, isLoading } = useFlow(flowId);
+  const params = useSearchParams();
+  const fromImprovements = params.get("from") === "improvements";
+  const returnHref = improvementsHref(
+    params.get("project") ?? "",
+    params.get("q") ?? "",
+  );
+  const { data: flujo, isLoading, error, refetch } = useFlow(flowId);
   const updateFlow = useUpdateFlow();
   const deleteFlow = useDeleteFlow();
-  const { data: improvements = [] } = useFlowImprovements(flowId);
+  const proposals = useFlowImprovements(flowId);
+  const improvements = proposals.data ?? [];
   const updateImprovement = useUpdateImprovement();
   const flowAudit = useAuditFlow(flowId);
   const [applyingId, setApplyingId] = React.useState<string | null>(null);
@@ -319,7 +328,8 @@ export function FlowDetailView({ flowId }: { flowId: string }) {
     deleteFlow.mutate(flowId, {
       onSuccess: () => {
         toast.success(`Flujo "${flujo.name}" eliminado`, { id: toastId });
-        router.back();
+        if (fromImprovements) router.replace(returnHref);
+        else router.back();
       },
       onError: (err) =>
         toast.error(`No se pudo eliminar: ${(err as Error).message}`, {
@@ -331,16 +341,23 @@ export function FlowDetailView({ flowId }: { flowId: string }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="-ml-2 mb-1 h-8 text-muted-foreground"
-            onClick={() => router.back()}
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Volver
-          </Button>
+        <div className="min-w-0 max-w-full">
+          {fromImprovements ? (
+            <Button variant="outline" size="sm" className="mb-2" asChild>
+              <Link replace href={returnHref}>
+                <ArrowLeft aria-hidden /> Volver a Mejoras
+              </Link>
+            </Button>
+          ) : (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="-ml-2 mb-1 text-muted-foreground"
+              onClick={() => router.back()}
+            >
+              <ArrowLeft aria-hidden /> Volver
+            </Button>
+          )}
           {editingName ? (
             <div className="flex items-center gap-2">
               <Input
@@ -351,7 +368,7 @@ export function FlowDetailView({ flowId }: { flowId: string }) {
                   if (e.key === "Enter") saveRename();
                   if (e.key === "Escape") setEditingName(false);
                 }}
-                className="h-9 w-72 text-lg font-semibold"
+                className="h-11 w-72 min-w-0 text-lg font-semibold"
               />
               <Button
                 size="icon"
@@ -374,7 +391,7 @@ export function FlowDetailView({ flowId }: { flowId: string }) {
             </div>
           ) : (
             <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-semibold tracking-tight">
+              <h1 className="text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]">
                 {flujo?.name ?? "Flujo"}
               </h1>
               {flujo ? (
@@ -410,8 +427,25 @@ export function FlowDetailView({ flowId }: { flowId: string }) {
         ) : null}
       </div>
 
-      {isLoading || !flujo ? (
-        <div className="flex h-[60vh] items-center justify-center rounded-md border text-sm text-muted-foreground">
+      {error instanceof ApiError && error.status === 404 ? (
+        <Card
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 p-5"
+        >
+          <p>No encontramos este flujo.</p>
+          {!fromImprovements && (
+            <Button asChild>
+              <Link href="/improvements">Volver a Mejoras</Link>
+            </Button>
+          )}
+        </Card>
+      ) : error || (!isLoading && !flujo) ? (
+        <QueryError error={error} retry={() => refetch()} />
+      ) : isLoading || !flujo ? (
+        <div
+          role="status"
+          className="flex h-[60vh] items-center justify-center rounded-md border text-sm text-muted-foreground"
+        >
           Cargando flujo…
         </div>
       ) : (
@@ -516,10 +550,13 @@ export function FlowDetailView({ flowId }: { flowId: string }) {
             </CardContent>
           </Card>
 
-          {/* Derecha: probar + sugerencias + mejoras */}
-          <div className="space-y-5">
-            <FlujoPlayground flujoName={flujo.name} />
-
+          {/* Las propuestas son el primer destino al abrir desde Mejoras. */}
+          <div
+            className={cn(
+              "flex min-w-0 flex-col gap-5",
+              fromImprovements && "order-first lg:order-last",
+            )}
+          >
             {/* Auditoría del flujo (LLM experto en Langflow) */}
             <Card>
               <CardContent className="space-y-3 p-4">
@@ -611,52 +648,72 @@ export function FlowDetailView({ flowId }: { flowId: string }) {
             </Card>
 
             {/* Mejoras de auditorías */}
-            <Card>
-              <CardContent className="space-y-3 p-4">
+            <Card className={cn(fromImprovements && "order-first")}>
+              <CardContent className="space-y-3 p-5">
                 <div className="flex items-center gap-2">
-                  <Sparkles className="h-4 w-4 text-primary" />
-                  <h3 className="text-sm font-semibold">
-                    Mejoras que se pueden agregar · {improvements.length}
-                  </h3>
+                  <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-secondary text-secondary-foreground">
+                    <Sparkles className="size-5" aria-hidden />
+                  </span>
+                  <h2 className="text-lg font-bold">
+                    Sugerencias de auditorías
+                  </h2>
+                  {proposals.data && !proposals.error && (
+                    <span className="ml-auto rounded-full bg-muted px-3 py-1 text-sm font-bold">
+                      {improvements.length}
+                    </span>
+                  )}
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  Cambios al flujo sugeridos por las auditorías. Aplicá uno y se
-                  guarda como una versión nueva (la podés revertir desde el
-                  Historial).
-                </p>
-                {improvements.length === 0 ? (
+                {proposals.error ? (
+                  <QueryError
+                    error={proposals.error}
+                    retry={() => void proposals.refetch()}
+                  />
+                ) : proposals.isLoading ? (
+                  <p role="status">Cargando sugerencias…</p>
+                ) : improvements.length === 0 ? (
                   <p className="text-sm text-muted-foreground">
                     Todavía no hay mejoras. Corré una auditoría sobre las
                     conversaciones de este flujo para generarlas.
                   </p>
                 ) : (
                   <div className="space-y-2">
+                    <p className="text-sm text-muted-foreground">
+                      Cada mejora aplicada guarda una versión. Podés revertirla
+                      en Historial.
+                    </p>
                     {improvements.map((imp) => {
                       const applicable = Boolean(imp.nodeJson || imp.prompt);
                       return (
                         <div
                           key={imp.id}
                           className={cn(
-                            "rounded-lg border p-3",
+                            "rounded-2xl border p-3 [overflow-wrap:anywhere]",
                             imp.status === "applied" &&
                               "border-score-good/30 bg-score-good/5",
                           )}
                         >
-                          <div className="flex items-start justify-between gap-2">
-                            <p className="text-sm font-medium">{imp.title}</p>
-                            <div className="flex shrink-0 items-center gap-1.5">
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <p className="text-sm font-bold">{imp.title}</p>
+                            <div className="flex flex-wrap items-center gap-1.5">
                               {imp.status === "applied" ? (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-score-good/15 px-2 py-0.5 text-xs font-medium text-score-good">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-score-good/15 px-2 py-0.5 text-xs font-medium text-brand-text">
                                   <Check className="h-3 w-3" />
                                   Aplicada
                                 </span>
                               ) : (
                                 <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                                  Pendiente
+                                  {(
+                                    {
+                                      pending: "Pendiente",
+                                      approved: "Aprobada",
+                                      rejected: "Rechazada",
+                                      measured: "Medida",
+                                    } as Record<string, string>
+                                  )[imp.status] ?? "Estado no disponible"}
                                 </span>
                               )}
                               {imp.impact ? (
-                                <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary">
+                                <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-brand-text">
                                   {imp.impact}
                                 </span>
                               ) : null}

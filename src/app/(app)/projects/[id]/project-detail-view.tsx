@@ -12,6 +12,7 @@ import { ClientesTab } from "./sections/clientes-tab";
 import { ConversacionesTab } from "./sections/conversaciones-tab";
 import { FlujosTab } from "./sections/flujos-tab";
 import { ResumenTab } from "./sections/resumen-tab";
+import { QueryError } from "@/components/shared/query-error";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ApiError } from "@/lib/api";
@@ -74,7 +75,12 @@ export function ProjectDetailView({
   const { data: projects } = useProjects();
   const project = projects?.find((p) => p.publicId === projectId);
   const { data: flowsData } = useFlows(projectId);
-  const { data: auditsData } = useAudits(projectId);
+  const {
+    data: auditsData,
+    isLoading: loadingAudits,
+    error: auditError,
+    refetch: reloadAudits,
+  } = useAudits(projectId);
   const { data: convData } = useConversations(projectId);
   const createAuditMut = useCreateAudit(projectId);
   const deleteConvMut = useDeleteConversation(projectId);
@@ -306,16 +312,22 @@ export function ProjectDetailView({
           </TabsContent>
 
           <TabsContent value="auditorias">
-            <AuditoriasTab
-              audits={audits}
-              onNewAudit={() =>
-                setComposing(
-                  conversations.filter((c) => c.selected).map((c) => c.id),
-                )
-              }
-              onArchiveAudit={archiveAudit}
-              onDeleteAudit={deleteAudit}
-            />
+            {auditError ? (
+              <QueryError error={auditError} retry={() => void reloadAudits()} />
+            ) : loadingAudits ? (
+              <p role="status">Cargando auditorías…</p>
+            ) : (
+              <AuditoriasTab
+                audits={audits}
+                onNewAudit={() =>
+                  setComposing(
+                    conversations.filter((c) => c.selected).map((c) => c.id),
+                  )
+                }
+                onArchiveAudit={archiveAudit}
+                onDeleteAudit={deleteAudit}
+              />
+            )}
           </TabsContent>
 
           <TabsContent value="clientes">

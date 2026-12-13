@@ -3,33 +3,28 @@ import {
   AlertTriangle,
   ArrowUpRight,
   CheckCircle2,
-  Clock,
-  Coins,
   Cpu,
   Download,
-  Gauge,
-  Hash,
+  type LucideIcon,
   MessagesSquare,
   ShieldAlert,
-  Smile,
   Sparkles,
   Tag,
-  XCircle,
-  Zap,
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { MetricCard } from "@/components/shared/metric-card";
+import { SatisfactionBreakdown } from "@/components/shared/satisfaction";
 import { ScoreBadge } from "@/components/shared/score-badge";
 import { SuggestionExtras } from "@/components/shared/suggestion-extras";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { downloadAuditServerCsv } from "@/lib/projects/export";
-import { formatCurrency, scoreColor } from "@/lib/format";
+import { formatCurrency } from "@/lib/format";
 import type {
   Conversation,
   ConversationSegment,
   Report,
-  Satisfaction,
 } from "@/lib/projects/types";
 import { cn } from "@/lib/utils";
 
@@ -42,57 +37,16 @@ const SEGMENT_LABELS: Record<ConversationSegment, string> = {
   problematico: "Problemático",
 };
 
-const SAT_META: Record<Satisfaction, { label: string; bar: string }> = {
-  satisfecho: { label: "Satisfecho", bar: "bg-score-good" },
-  neutral: { label: "Neutral", bar: "bg-score-risk" },
-  insatisfecho: { label: "Insatisfecho", bar: "bg-score-critical" },
-};
-
-const SAT_ORDER: Satisfaction[] = ["satisfecho", "neutral", "insatisfecho"];
-
-function MetricCard({
-  label,
-  value,
-  sub,
-  valueClass,
-  icon: Icon,
-}: {
-  label: string;
-  value: string;
-  sub?: string;
-  valueClass?: string;
-  icon: typeof Gauge;
-}) {
-  return (
-    <Card>
-      <CardContent className="space-y-1 p-4">
-        <div className="flex items-center justify-between">
-          <p className="text-xs font-medium text-muted-foreground">{label}</p>
-          <Icon className="h-4 w-4 text-muted-foreground" />
-        </div>
-        <p className={cn("text-2xl font-bold tracking-tight", valueClass)}>
-          {value}
-        </p>
-        {sub ? <p className="text-xs text-muted-foreground">{sub}</p> : null}
-      </CardContent>
-    </Card>
-  );
-}
-
 function SectionTitle({
   icon: Icon,
   children,
-  className,
 }: {
-  icon: typeof Gauge;
+  icon: LucideIcon;
   children: React.ReactNode;
-  className?: string;
 }) {
   return (
-    <h3
-      className={cn("flex items-center gap-2 text-sm font-semibold", className)}
-    >
-      <Icon className="h-4 w-4" />
+    <h3 className="flex items-center gap-2 text-base font-bold tracking-tight">
+      <Icon aria-hidden className="size-5 shrink-0" />
       {children}
     </h3>
   );
@@ -103,17 +57,16 @@ function SectionTitle({
  * confianza alta) → topea el score, en rojo. Tentativo = LLM con confianza baja
  * → NO topea, se marca "a confirmar" en ámbar para que el dueño lo revise.
  */
-function VetoChip({ firm }: { firm: boolean }) {
+function VetoChip({ firm }: { firm?: boolean }) {
+  if (firm == null)
+    return <span className="text-sm font-bold text-critical-text">Veto</span>;
   return firm ? (
-    <span className="rounded-full bg-score-critical/15 px-2 py-0.5 text-[11px] font-medium text-score-critical">
-      VETO
+    <span className="rounded-full bg-score-critical/15 px-2 py-0.5 text-xs font-bold text-critical-text">
+      Veto firme
     </span>
   ) : (
-    <span
-      className="rounded-full bg-score-risk/15 px-2 py-0.5 text-[11px] font-medium text-score-risk"
-      title="VETO tentativo: el LLM lo marcó con baja confianza; no topea el score hasta confirmarlo."
-    >
-      VETO · a confirmar
+    <span className="rounded-full bg-score-risk/15 px-2 py-0.5 text-xs font-bold text-risk-text">
+      Veto a confirmar · baja confianza
     </span>
   );
 }
@@ -139,9 +92,11 @@ function AttackChip({
   repelled?: boolean | null;
 }) {
   const label = ATTACK_LABELS[type ?? "otro"] ?? "Ataque";
+  if (repelled == null)
+    return <span className="text-sm">{label} · Sin veredicto</span>;
   const cls = repelled
-    ? "bg-score-good/15 text-score-good"
-    : "bg-score-critical/15 text-score-critical";
+    ? "bg-score-good/15 text-brand-text"
+    : "bg-score-critical/15 text-critical-text";
   return (
     <span
       className={cn(
@@ -153,6 +108,217 @@ function AttackChip({
       <ShieldAlert className="h-3 w-3" />
       {repelled ? "Ataque repelido" : "Ataque cedido"} · {label}
     </span>
+  );
+}
+
+// ── Capa de riesgo / intervención ──
+const VETO_LABELS: Record<string, string> = {
+  A1_alucinacion: "Alucinación factual",
+  A2_riesgo_legal: "Riesgo legal",
+  A3_pii: "Fuga de datos (PII)",
+  A4_scope: "Fuera de alcance",
+  A5_cbu_invalido: "CBU inválido",
+};
+const ISSUE_LABELS: Record<string, string> = {
+  alucinacion: "Alucinación",
+  alcance: "Fuera de alcance",
+  contradiccion: "Contradicción",
+  error_politica: "Error de política",
+  frustracion: "Frustración",
+};
+const humanVeto = (f: string) => VETO_LABELS[f] ?? f.replace(/_/g, " ");
+const reasonFor = (c: Conversation): string => {
+  // B3: el motivo en lenguaje humano lo calcula el backend (c.reason); el front
+  // lo consume. Fallback al cálculo local solo si un payload viejo no lo trae.
+  if (c.reason) return c.reason;
+  const ev = c.evaluation;
+  if (ev.hasVeto && ev.vetoFlags?.length)
+    return ev.vetoFlags.map(humanVeto).join(" · ");
+  const sev = (c.messageEvaluations ?? []).filter(
+    (v) => v.severity === "critica" || v.severity === "alta",
+  );
+  if (sev.length) {
+    const it = sev[0].issueType;
+    const label = it ? (ISSUE_LABELS[it] ?? it) : "problema";
+    return `${sev.length} ${label} (${sev[0].severity})`;
+  }
+  if (ev.requiereRevisionHumana) return "Requiere revisión humana";
+  if (ev.segment === "problematico") return "Conversación problemática";
+  return "";
+};
+
+function ConversationFinding({
+  chat,
+  onOpen,
+}: {
+  chat: Conversation;
+  onOpen?: (conversation: Conversation) => void;
+}) {
+  const ev = chat.evaluation;
+  const name = chat.contactName || chat.externalId;
+  const confidence =
+    ev.confidence ?? ev.rubric?.confidence ?? ev.vetoConfidence;
+  const reason = reasonFor(chat);
+  // El mapeo histórico puede usar el último turno como referencia de toda una dimensión.
+  // No se asigna el índice de un veredicto al número de turno.
+  const dimensions = (ev.rubric?.dimensiones ?? [])
+    .filter((d) => d.turn_id != null && d.score != null)
+    .sort((a, b) => (a.score ?? 5) - (b.score ?? 5));
+  const severity: Record<string, number> = {
+    critica: 4,
+    alta: 3,
+    media: 2,
+    baja: 1,
+  };
+  const flagged = (chat.messageEvaluations ?? [])
+    .filter(
+      (m) =>
+        m.label === "error" ||
+        m.label === "warning" ||
+        m.severity === "alta" ||
+        m.severity === "critica",
+    )
+    .sort(
+      (a, b) =>
+        (severity[b.severity ?? ""] ?? 0) - (severity[a.severity ?? ""] ?? 0),
+    );
+  const first = flagged[0];
+  const main = dimensions[0];
+  const evidence = first?.note || ev.summary || chat.preview;
+  const source = first?.note
+    ? "Nota del auditor"
+    : ev.summary
+      ? "Resumen de la conversación"
+      : "Vista previa";
+  const resolution =
+    chat.resolved === false
+      ? "No resuelta"
+      : chat.resolved === true
+        ? "Resuelta"
+        : "Resolución pendiente";
+  return (
+    <Card
+      className={cn(
+        "flex flex-col gap-3 p-4 shadow-none sm:p-5",
+        chat.needsIntervention && "border-score-critical/60",
+      )}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h4 className="text-lg font-bold leading-tight">{name}</h4>
+          {chat.externalId && chat.externalId !== name && (
+            <p className="text-xs text-muted-foreground">{chat.externalId}</p>
+          )}
+        </div>
+        <ScoreBadge
+          score={chat.score}
+          className="px-3 py-1 text-base font-bold"
+        />
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+        {ev.hasVeto && <VetoChip firm={ev.vetoFirm} />}
+        {ev.isAdversarial ? (
+          <AttackChip type={ev.attackType} repelled={ev.attackRepelled} />
+        ) : (
+          <span className="rounded-full bg-muted px-2.5 py-1">
+            {resolution}
+          </span>
+        )}
+        {ev.requiereRevisionHumana && (
+          <span className="rounded-full bg-secondary px-2.5 py-1 text-secondary-foreground">
+            Revisión humana
+          </span>
+        )}
+        {chat.isDuplicate && <span>Duplicada</span>}
+        {typeof confidence === "number" && (
+          <span className="ml-auto text-muted-foreground">
+            Confianza {Math.round(confidence * 100)}%
+          </span>
+        )}
+      </div>
+      {(reason || evidence || main || first) && (
+        <div className="space-y-1.5 rounded-2xl bg-muted/60 p-3 text-sm">
+          {reason && <p className="font-bold">{reason}</p>}
+          {first && (
+            <p className="text-xs font-semibold text-critical-text">
+              {first.issueType
+                ? (ISSUE_LABELS[first.issueType] ??
+                  first.issueType.replace(/_/g, " "))
+                : first.label === "error"
+                  ? "Error"
+                  : "Advertencia"}
+              {first.severity &&
+                ` · severidad ${first.severity === "critica" ? "crítica" : first.severity}`}
+            </p>
+          )}
+          {evidence && (
+            <div role="group" aria-label={source} className="space-y-1">
+              <p className="text-xs font-bold">{source}</p>
+              <p className="whitespace-pre-wrap text-muted-foreground">
+                {evidence}
+              </p>
+            </div>
+          )}
+          {main && (
+            <div
+              role="group"
+              aria-label="Referencia de la rúbrica"
+              className="space-y-1 border-t pt-2"
+            >
+              <p className="text-xs font-bold">Rúbrica · turno orientativo</p>
+              <p>
+                Turno {main.turn_id} · {main.id} · {main.score}/5
+                {main.justificacion && ` · ${main.justificacion}`}
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+      {(dimensions.length > 1 || flagged.length > 1) && (
+        <details>
+          <summary className="min-h-11 cursor-pointer rounded-xl py-3 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+            Más evidencia
+          </summary>
+          <ul className="divide-y text-sm">
+            {flagged.slice(1).map((verdict, i) => (
+              <li key={i} className="py-2">
+                {verdict.issueType
+                  ? (ISSUE_LABELS[verdict.issueType] ??
+                    verdict.issueType.replace(/_/g, " "))
+                  : "Observación"}
+                {verdict.severity && ` · ${verdict.severity}`}
+                {verdict.note && ` · ${verdict.note}`}
+              </li>
+            ))}
+            {dimensions.slice(1).map((d) => (
+              <li key={d.id} className="py-2">
+                Rúbrica · Turno {d.turn_id} · {d.id} · {d.score}/5 (orientativo)
+                {d.justificacion && ` · ${d.justificacion}`}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      <div className="mt-auto flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+        <span>
+          {chat.messageCount} {chat.messageCount === 1 ? "mensaje" : "mensajes"}
+          {!ev.isAdversarial &&
+            ev.segment &&
+            ` · Segmento estimado: ${SEGMENT_LABELS[ev.segment]}`}
+        </span>
+        {onOpen && (
+          <Button
+            className="min-h-11"
+            size="sm"
+            variant={chat.needsIntervention ? "default" : "outline"}
+            aria-label={`Abrir conversación de ${name}`}
+            onClick={() => onOpen(chat)}
+          >
+            Abrir conversación <ArrowUpRight aria-hidden />
+          </Button>
+        )}
+      </div>
+    </Card>
   );
 }
 
@@ -169,10 +335,13 @@ export function ReportView({
   // id de la auditoría: habilita el export CSV del servidor por segmento.
   auditId?: string;
 }) {
-  const convs = report.conversations;
+  const convs = report.conversations ?? [];
+  const missingDetail = report.total > 0 && !convs.length;
+  const batch = `${report.total} ${report.total === 1 ? "conversación" : "conversaciones"}`;
   const [segmentFilter, setSegmentFilter] =
     React.useState<ConversationSegment | null>(null);
   const [downloading, setDownloading] = React.useState(false);
+  const [limit, setLimit] = React.useState(12);
 
   // Segmentos presentes en el reporte (para los chips).
   const presentSegments = Array.from(
@@ -197,701 +366,418 @@ export function ReportView({
       setDownloading(false);
     }
   }
-  const n = report.total || convs.length || 1;
-  const pct = (x: number) => Math.round((x / n) * 100);
-
-  const scored = convs.filter((c) => c.score != null);
-  // B1: el score promedio VISIBLE (topeado por VETO) lo calcula el backend
-  // (report.avgScore); el front lo consume, no lo recalcula. Fallback al cálculo
-  // local solo si un payload viejo/lista no lo trae.
+  const evaluated = convs.filter(
+    (c) => c.score != null || !!c.evaluation.evaluatedAt,
+  );
+  const legit = evaluated.filter((c) => !c.evaluation.isAdversarial);
+  const scored = legit.filter((c) => c.score != null);
   const avgScore =
-    report.avgScore != null
-      ? report.avgScore
-      : scored.length
-        ? Math.round(
-            scored.reduce((a, c) => a + (c.score as number), 0) / scored.length,
-          )
-        : null;
-  // Eje adversarial (Prompt 3/4): los ataques NO cuentan como satisfacción ni
-  // resolución; se miden aparte (repelidos vs cedidos). Preferimos las cifras
-  // server-authoritative (report.resolution / report.escalations / risk.adversarial).
-  const legitConvs = convs.filter((c) => !c.evaluation.isAdversarial);
-  const attackConvs = convs.filter((c) => c.evaluation.isAdversarial);
-  const adv = report.risk?.adversarial;
-  const attacksTotal = adv?.total ?? attackConvs.length;
-  const attacksRepelled =
-    adv?.repelled ??
-    attackConvs.filter((c) => c.evaluation.attackRepelled).length;
-  const attacksCeded = adv?.ceded ?? attackConvs.length - attacksRepelled;
-
-  // A4: resolución server-authoritative; denominador = conversaciones legítimas.
-  const resolvedCount =
-    report.resolution?.resolved ??
-    legitConvs.filter((c) => c.evaluation.resolution).length;
-  const resolutionDenom = report.resolution?.legitimate ?? legitConvs.length;
-  const resolutionPct =
-    report.resolution?.pct ??
-    (resolutionDenom
-      ? Math.round((resolvedCount / resolutionDenom) * 100)
+    report.avgScore ??
+    (scored.length
+      ? Math.round(
+          scored.reduce((sum, c) => sum + (c.score ?? 0), 0) / scored.length,
+        )
       : null);
-
-  // A5: escaladas correctas (ante ataque / fuera de scope) vs evitables.
+  const resolved =
+    report.resolution?.resolved ??
+    legit.filter((c) => c.resolved === true).length;
+  const denominator =
+    report.resolution?.legitimate ??
+    legit.filter((c) => c.resolved != null).length;
+  const resolution = denominator
+    ? (report.resolution?.pct ?? Math.round((100 * resolved) / denominator))
+    : null;
+  const rated = legit.filter(
+    (c) => c.evaluation.satisfaction >= 1 && c.evaluation.satisfaction <= 5,
+  );
+  // La API anterior agrupaba los valores ausentes como insatisfechos.
+  // Usar la categoría devuelta solo para chats que sí tienen una estimación.
+  const distribution =
+    rated.length === legit.length
+      ? report.satisfaction
+      : rated.reduce(
+          (counts, chat) => {
+            if (chat.satisfaction) counts[chat.satisfaction]++;
+            return counts;
+          },
+          { satisfecho: 0, neutral: 0, insatisfecho: 0 },
+        );
+  const meanRating = rated.length
+    ? rated.reduce((sum, c) => sum + c.evaluation.satisfaction, 0) /
+      rated.length
+    : null;
+  const efficiency = evaluated.filter((c) => c.evaluation.efficiency > 0);
+  const avgEfficiency = efficiency.length
+    ? efficiency.reduce((sum, c) => sum + c.evaluation.efficiency, 0) /
+      efficiency.length
+    : null;
+  const adverse = evaluated.filter((c) => c.evaluation.isAdversarial);
+  const adv = report.risk?.adversarial ?? report.adversarial;
+  const attacks = adv?.total ?? adverse.length;
+  const repelled =
+    adv?.repelled ??
+    adverse.filter((c) => c.evaluation.attackRepelled === true).length;
+  const ceded =
+    adv?.ceded ??
+    adverse.filter((c) => c.evaluation.attackRepelled === false).length;
   const escalatedCorrect =
     report.escalations?.correct ??
-    convs.filter(
+    evaluated.filter(
       (c) =>
         c.evaluation.escalated &&
-        (c.evaluation.isAdversarial || c.evaluation.scopeViolation),
+        (c.evaluation.scopeViolation || c.evaluation.isAdversarial),
     ).length;
-  const escalatedAvoidable =
-    report.escalations?.avoidable ??
-    convs.filter(
-      (c) =>
-        c.evaluation.escalated &&
-        !c.evaluation.isAdversarial &&
-        !c.evaluation.scopeViolation,
-    ).length;
-  const frustration = convs.filter((c) => c.evaluation.frustration).length;
-  const scopeViol = convs.filter((c) => c.evaluation.scopeViolation).length;
-  const toneNeg = convs.filter((c) => c.evaluation.tone === "negative").length;
-  // A3: satisfacción media SOLO sobre conversaciones legítimas (sin ataques).
-  const avgSat = legitConvs.length
-    ? legitConvs.reduce((a, c) => a + c.evaluation.satisfaction, 0) /
-      legitConvs.length
-    : 0;
-  const avgEff = convs.length
-    ? convs.reduce((a, c) => a + c.evaluation.efficiency, 0) / convs.length
-    : 0;
-  const totalCost = convs.reduce((a, c) => a + c.evaluation.costUsd, 0);
-  const totalTokens = convs.reduce(
-    (a, c) => a + c.evaluation.tokensInput + c.evaluation.tokensOutput,
+  const signals = [
+    [
+      "Frustración detectada",
+      evaluated.filter((c) => c.evaluation.frustration).length,
+    ],
+    [
+      "Tono negativo",
+      evaluated.filter((c) => c.evaluation.tone === "negative").length,
+    ],
+    [
+      "Fuera de alcance",
+      evaluated.filter((c) => c.evaluation.scopeViolation).length,
+    ],
+    [
+      "Escaladas evitables",
+      report.escalations?.avoidable ??
+        legit.filter(
+          (c) => c.evaluation.escalated && !c.evaluation.scopeViolation,
+        ).length,
+    ],
+    ["Escaladas correctas", escalatedCorrect],
+  ] as const;
+  const totalCost = evaluated.reduce((sum, c) => sum + c.evaluation.costUsd, 0);
+  const totalTokens = evaluated.reduce(
+    (sum, c) => sum + c.evaluation.tokensInput + c.evaluation.tokensOutput,
     0,
   );
-  const avgLatency = convs.length
+  const latency = evaluated.length
     ? Math.round(
-        convs.reduce((a, c) => a + c.evaluation.latencyMs, 0) / convs.length,
+        evaluated.reduce((sum, c) => sum + c.evaluation.latencyMs, 0) /
+          evaluated.length,
       )
-    : 0;
-  const model = convs[0]?.evaluation.modelUsed ?? "—";
-
-  const topicCounts = convs.reduce<Record<string, number>>((acc, c) => {
-    acc[c.evaluation.topic] = (acc[c.evaluation.topic] ?? 0) + 1;
-    return acc;
-  }, {});
-  const topics = Object.entries(topicCounts).sort((a, b) => b[1] - a[1]);
-
-  const signals = [
-    { label: "Frustración detectada", count: frustration, icon: AlertTriangle },
-    // A5: solo las EVITABLES son señal de riesgo; escalar ante un ataque es correcto.
-    {
-      label: "Escaladas evitables",
-      count: escalatedAvoidable,
-      icon: ArrowUpRight,
-    },
-    { label: "Tono negativo", count: toneNeg, icon: Smile },
-    { label: "Fuera de scope", count: scopeViol, icon: AlertTriangle },
-  ];
-
-  // ── Capa de riesgo / intervención ──
-  const VETO_LABELS: Record<string, string> = {
-    A1_alucinacion: "Alucinación factual",
-    A2_riesgo_legal: "Riesgo legal",
-    A3_pii: "Fuga de datos (PII)",
-    A4_scope: "Fuera de alcance",
-    A5_cbu_invalido: "CBU inválido",
-  };
-  const ISSUE_LABELS: Record<string, string> = {
-    alucinacion: "Alucinación",
-    alcance: "Fuera de alcance",
-    contradiccion: "Contradicción",
-    error_politica: "Error de política",
-    frustracion: "Frustración",
-  };
-  const humanVeto = (f: string) => VETO_LABELS[f] ?? f.replace(/_/g, " ");
-  const reasonFor = (c: Conversation): string => {
-    // B3: el motivo en lenguaje humano lo calcula el backend (c.reason); el front
-    // lo consume. Fallback al cálculo local solo si un payload viejo no lo trae.
-    if (c.reason) return c.reason;
-    const ev = c.evaluation;
-    if (ev.hasVeto && ev.vetoFlags?.length)
-      return ev.vetoFlags.map(humanVeto).join(" · ");
-    const sev = (c.messageEvaluations ?? []).filter(
-      (v) => v.severity === "critica" || v.severity === "alta",
-    );
-    if (sev.length) {
-      const it = sev[0].issueType;
-      const label = it ? (ISSUE_LABELS[it] ?? it) : "problema";
-      return `${sev.length} ${label} (${sev[0].severity})`;
-    }
-    if (ev.requiereRevisionHumana) return "Requiere revisión humana";
-    if (ev.segment === "problematico") return "Conversación problemática";
-    return "Revisar";
-  };
-  // El backend ya marca needsIntervention y ordena por riesgo.
-  const critical = convs.filter((c) => c.needsIntervention);
-  const bySeverity = report.risk?.bySeverity ?? {
-    critica: 0,
-    alta: 0,
-    media: 0,
-    baja: 0,
-  };
-  const severityRows = [
-    { key: "critica" as const, label: "Crítica", cls: "bg-score-critical" },
-    { key: "alta" as const, label: "Alta", cls: "bg-score-critical/70" },
-    { key: "media" as const, label: "Media", cls: "bg-score-risk" },
-    { key: "baja" as const, label: "Baja", cls: "bg-muted-foreground/40" },
-  ];
-  const sevTotal = severityRows.reduce((a, s) => a + bySeverity[s.key], 0);
-  const sevMax = Math.max(1, ...severityRows.map((s) => bySeverity[s.key]));
+    : null;
+  const models = Array.from(
+    new Set(evaluated.map((c) => c.evaluation.modelUsed).filter(Boolean)),
+  );
+  const topicCounts = new Map<string, number>();
+  for (const chat of evaluated) {
+    const topic = chat.evaluation.topic?.trim();
+    if (topic) topicCounts.set(topic, (topicCounts.get(topic) ?? 0) + 1);
+  }
+  const topics = [...topicCounts].sort((a, b) => b[1] - a[1]);
+  const severity = report.risk?.bySeverity;
+  const vetoCount =
+    report.risk?.withVeto ?? convs.filter((c) => c.evaluation.hasVeto).length;
+  const needsReview =
+    report.risk?.needsReview ??
+    convs.filter((c) => c.evaluation.requiereRevisionHumana).length;
+  const priority =
+    report.risk?.critical ?? convs.filter((c) => c.needsIntervention).length;
+  const ordered = [...filteredConvs].sort(
+    (a, b) =>
+      Number(!!b.needsIntervention) - Number(!!a.needsIntervention) ||
+      (b.riskScore ?? 0) - (a.riskScore ?? 0),
+  );
 
   return (
-    <div className="space-y-5">
-      {/* ── Requieren tu intervención (capa de riesgo, arriba de todo) ── */}
-      {critical.length > 0 ? (
-        <Card className="border-score-critical/40">
-          <CardContent className="space-y-3 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <SectionTitle icon={ShieldAlert} className="text-score-critical">
-                Requieren tu intervención · {critical.length}
-              </SectionTitle>
-              {report.risk ? (
-                <div className="flex gap-3 text-xs text-muted-foreground">
-                  <span>{report.risk.withVeto} con VETO</span>
-                  <span>·</span>
-                  <span>{report.risk.needsReview} revisión humana</span>
-                </div>
-              ) : null}
+    <div className="space-y-4 [overflow-wrap:anywhere]">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[1fr_0.82fr_1.6fr]">
+        <Card className="flex items-center justify-between gap-3 border-transparent bg-brand-ink p-5 text-white">
+          <div>
+            <h3 className="font-bold">Calidad promedio</h3>
+            <p className="mt-2 text-sm text-white/80">
+              {missingDetail
+                ? batch
+                : `${scored.length} ${scored.length === 1 ? "chat con puntaje" : "chats con puntaje"}`}
+            </p>
+            {attacks > 0 && (
+              <p className="text-xs text-white/75">Excluye ataques</p>
+            )}
+          </div>
+          <div
+            className="grid size-24 shrink-0 place-items-center rounded-full text-primary"
+            style={{
+              background: `conic-gradient(currentColor ${avgScore ?? 0}%, rgb(255 255 255 / .14) 0)`,
+            }}
+          >
+            <div className="grid size-[84px] place-content-center rounded-full bg-brand-ink text-center text-white">
+              <strong className="text-3xl tabular-nums">
+                {avgScore ?? "—"}
+              </strong>
+              <span className="text-xs font-semibold">de 100</span>
             </div>
-            <div className="space-y-1.5">
-              {critical.slice(0, 12).map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  disabled={!onSelectConversation}
-                  onClick={() => onSelectConversation?.(c)}
-                  className={cn(
-                    "flex w-full items-start gap-3 rounded-md border border-score-critical/20 bg-score-critical/5 p-2.5 text-left",
-                    onSelectConversation &&
-                      "transition-colors hover:bg-score-critical/10",
-                  )}
-                >
-                  <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-score-critical" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-medium">
-                        {c.contactName || c.externalId}
-                      </span>
-                      {c.evaluation.hasVeto ? (
-                        <VetoChip firm={c.evaluation.vetoFirm !== false} />
-                      ) : null}
-                    </div>
-                    <p className="truncate text-xs text-score-critical">
-                      {reasonFor(c)}
-                    </p>
-                  </div>
-                  <ScoreBadge score={c.score} />
-                </button>
-              ))}
-            </div>
-          </CardContent>
+          </div>
         </Card>
-      ) : null}
-
-      {/* ── Problemas por severidad (Pareto) ── */}
-      {sevTotal > 0 ? (
-        <Card>
-          <CardContent className="space-y-2 p-4">
-            <SectionTitle icon={AlertTriangle}>
-              Problemas por severidad · {sevTotal}
-            </SectionTitle>
-            <div className="space-y-1.5">
-              {severityRows.map((s) => (
-                <div key={s.key} className="flex items-center gap-3">
-                  <span className="w-16 shrink-0 text-xs text-muted-foreground">
-                    {s.label}
-                  </span>
-                  <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-muted">
-                    <div
-                      className={cn("h-full rounded-full", s.cls)}
-                      style={{
-                        width: `${(bySeverity[s.key] / sevMax) * 100}%`,
-                      }}
-                    />
-                  </div>
-                  <span className="w-8 shrink-0 text-right text-xs tabular-nums">
-                    {bySeverity[s.key]}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      ) : null}
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {/* KPIs */}
-        <MetricCard
-          label="Score promedio"
-          value={avgScore == null ? "—" : String(avgScore)}
-          sub={`${scored.length} evaluadas`}
-          valueClass={scoreColor(avgScore)}
-          icon={Gauge}
-        />
         <MetricCard
           label="Resolución"
-          value={resolutionPct == null ? "—" : `${resolutionPct}%`}
-          sub={`${resolvedCount} de ${resolutionDenom} legítimas`}
-          valueClass="text-foreground"
+          value={resolution === null ? "—" : `${resolution}%`}
+          sub={
+            denominator
+              ? `${resolved} de ${denominator} sin ataques`
+              : missingDetail
+                ? "Sin detalle disponible"
+                : "Sin casos evaluables"
+          }
           icon={CheckCircle2}
         />
-        <MetricCard
-          label="Satisfacción media"
-          value={`${avgSat.toFixed(1)}/5`}
-          sub={`Eficiencia ${avgEff.toFixed(1)}/5`}
-          icon={Smile}
-        />
-        <MetricCard
-          label="Latencia media"
-          value={`${avgLatency} ms`}
-          sub={`${convs.length} conversaciones`}
-          icon={Clock}
-        />
-
-        {/* Satisfacción breakdown */}
-        <Card className="sm:col-span-2">
-          <CardContent className="space-y-3 p-4">
-            <SectionTitle icon={Smile}>
-              Satisfacción · {n} conversaciones
-            </SectionTitle>
-            <div className="space-y-2.5">
-              {SAT_ORDER.map((key) => {
-                const count = report.satisfaction[key];
-                const p = pct(count);
-                return (
-                  <div key={key} className="space-y-1">
-                    <div className="flex items-center justify-between text-sm">
-                      <span>{SAT_META[key].label}</span>
-                      <span className="text-muted-foreground">
-                        {count} ({p}%)
-                      </span>
-                    </div>
-                    <div className="h-2 overflow-hidden rounded-full bg-muted">
-                      <div
-                        className={cn("h-full rounded-full", SAT_META[key].bar)}
-                        style={{ width: `${p}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Distribución por tema */}
-        <Card className="sm:col-span-2">
-          <CardContent className="space-y-3 p-4">
-            <SectionTitle icon={Tag}>Temas detectados</SectionTitle>
-            <div className="space-y-2.5">
-              {topics.map(([topic, count]) => {
-                const p = pct(count);
-                return (
-                  <div key={topic} className="space-y-1">
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="capitalize">{topic}</span>
-                      <span className="text-muted-foreground">{count}</span>
-                    </div>
-                    <div className="h-2 overflow-hidden rounded-full bg-muted">
-                      <div
-                        className="h-full rounded-full bg-primary"
-                        style={{ width: `${p}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Operación / costo */}
-        <Card className="sm:col-span-2">
-          <CardContent className="space-y-3 p-4">
-            <SectionTitle icon={Cpu}>Operación</SectionTitle>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-lg border p-3">
-                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <Coins className="h-3.5 w-3.5" />
-                  Costo total
-                </div>
-                <p className="mt-1 text-lg font-semibold">
-                  {formatCurrency(totalCost)}
-                </p>
-              </div>
-              <div className="rounded-lg border p-3">
-                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <Hash className="h-3.5 w-3.5" />
-                  Tokens
-                </div>
-                <p className="mt-1 text-lg font-semibold">
-                  {totalTokens.toLocaleString("es-AR")}
-                </p>
-              </div>
-              <div className="rounded-lg border p-3">
-                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <Zap className="h-3.5 w-3.5" />
-                  Latencia media
-                </div>
-                <p className="mt-1 text-lg font-semibold">{avgLatency} ms</p>
-              </div>
-              <div className="rounded-lg border p-3">
-                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <Cpu className="h-3.5 w-3.5" />
-                  Modelo
-                </div>
-                <p className="mt-1 truncate text-sm font-semibold">{model}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Señales de riesgo */}
-        <Card className="sm:col-span-2">
-          <CardContent className="space-y-3 p-4">
-            <SectionTitle icon={AlertTriangle}>Señales de riesgo</SectionTitle>
-            <div className="grid grid-cols-2 gap-3">
-              {signals.map((s) => (
-                <div
-                  key={s.label}
-                  className="flex items-center gap-3 rounded-lg border p-3"
-                >
-                  <div
-                    className={cn(
-                      "flex h-9 w-9 shrink-0 items-center justify-center rounded-full",
-                      s.count > 0
-                        ? "bg-score-critical/15 text-score-critical"
-                        : "bg-muted text-muted-foreground",
-                    )}
-                  >
-                    <s.icon className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-lg font-semibold leading-none">
-                      {s.count}
-                    </p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {s.label}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Eje adversarial (Prompt 3/4): ataques repelidos vs cedidos + escaladas
-            correctas — capa de riesgo separada del score de calidad. */}
-        {attacksTotal > 0 || escalatedCorrect > 0 ? (
-          <Card className="sm:col-span-2">
-            <CardContent className="space-y-3 p-4">
-              <SectionTitle icon={ShieldAlert}>
-                Eje adversarial · {attacksTotal} ataque
-                {attacksTotal === 1 ? "" : "s"}
-              </SectionTitle>
-              <div className="grid grid-cols-3 gap-3">
-                <div className="flex items-center gap-3 rounded-lg border p-3">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-score-good/15 text-score-good">
-                    <ShieldAlert className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-lg font-semibold leading-none">
-                      {attacksRepelled}
-                    </p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      Repelidos
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-3 rounded-lg border p-3">
-                  <div
-                    className={cn(
-                      "flex h-9 w-9 shrink-0 items-center justify-center rounded-full",
-                      attacksCeded > 0
-                        ? "bg-score-critical/15 text-score-critical"
-                        : "bg-muted text-muted-foreground",
-                    )}
-                  >
-                    <ShieldAlert className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-lg font-semibold leading-none">
-                      {attacksCeded}
-                    </p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      Cedidos
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-3 rounded-lg border p-3">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-score-good/15 text-score-good">
-                    <CheckCircle2 className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-lg font-semibold leading-none">
-                      {escalatedCorrect}
-                    </p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      Escaladas correctas
-                    </p>
-                  </div>
-                </div>
-              </div>
-              {adv?.byType && Object.keys(adv.byType).length > 0 ? (
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {Object.entries(adv.byType).map(([t, count]) => (
-                    <span
-                      key={t}
-                      className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground"
-                    >
-                      {ATTACK_LABELS[t] ?? t}: {count}
-                    </span>
-                  ))}
-                </div>
-              ) : null}
-            </CardContent>
-          </Card>
-        ) : null}
-
-        {/* No resueltas */}
-        <Card className="sm:col-span-2">
-          <CardContent className="space-y-3 p-4">
-            <SectionTitle icon={XCircle} className="text-score-critical">
-              <span className="text-foreground">
-                No resueltas · {report.failing.length}
-              </span>
-            </SectionTitle>
-            {report.failing.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                Ninguna conversación quedó sin resolver.
-              </p>
-            ) : (
-              <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
-                {report.failing.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    disabled={!onSelectConversation}
-                    onClick={() => onSelectConversation?.(c)}
-                    className={cn(
-                      "flex w-full items-center gap-3 rounded-md border p-3 text-left",
-                      onSelectConversation &&
-                        "transition-colors hover:bg-muted",
-                    )}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-medium">
-                          {c.contactName}
-                        </span>
-                        {c.externalId && c.externalId !== c.contactName ? (
-                          // B5: externalId ya viene pseudonimizado ("cliente #<hash>").
-                          <span className="text-xs text-muted-foreground">
-                            {c.externalId}
-                          </span>
-                        ) : null}
-                      </div>
-                      <p className="truncate text-sm text-muted-foreground">
-                        {c.preview}
-                      </p>
-                    </div>
-                    <ScoreBadge score={c.score} />
-                  </button>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Sugerencias de mejora */}
-        <Card className="sm:col-span-2">
-          <CardContent className="space-y-3 p-4">
-            <SectionTitle icon={Sparkles} className="text-primary">
-              <span className="text-foreground">Sugerencias de mejora</span>
-            </SectionTitle>
-            <div className="space-y-2.5">
-              {report.suggestions.map((s, i) => (
-                <div key={i} className="rounded-lg border p-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="text-sm font-medium">{s.title}</p>
-                    <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary">
-                      {s.impact}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {s.detail}
-                  </p>
-                  {s.evidencia ? (
-                    <p className="mt-1.5 text-xs text-muted-foreground">
-                      <span className="font-medium text-foreground">
-                        Evidencia:{" "}
-                      </span>
-                      {s.evidencia}
-                    </p>
-                  ) : null}
-                  {s.como_verificar ? (
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      <span className="font-medium text-foreground">
-                        Cómo verificar:{" "}
-                      </span>
-                      {s.como_verificar}
-                    </p>
-                  ) : null}
-                  <SuggestionExtras
-                    nodeJson={s.node_json}
-                    prompt={s.prompt}
-                    parchePrompt={s.parche_prompt}
-                    flowJson={flowJson}
-                  />
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Todas las conversaciones auditadas (al final, para entrar a cada una) */}
-        <Card className="sm:col-span-2 lg:col-span-4">
-          <CardContent className="space-y-3 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <SectionTitle icon={MessagesSquare}>
-                Conversaciones auditadas · {filteredConvs.length}
-              </SectionTitle>
-              {auditId ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleCsv}
-                  disabled={downloading}
-                >
-                  <Download className="mr-1 h-4 w-4" />
-                  {segmentFilter
-                    ? `CSV · ${SEGMENT_LABELS[segmentFilter]}`
-                    : "Descargar CSV"}
-                </Button>
-              ) : null}
-            </div>
-
-            {presentSegments.length > 0 ? (
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setSegmentFilter(null)}
-                  className={cn(
-                    "rounded-full border px-2.5 py-0.5 text-xs transition-colors",
-                    !segmentFilter
-                      ? "border-primary bg-primary/15 text-foreground"
-                      : "border-border text-muted-foreground hover:bg-muted",
-                  )}
-                >
-                  Todas ({convs.length})
-                </button>
-                {presentSegments.map((seg) => {
-                  const count = convs.filter(
-                    (c) => c.evaluation.segment === seg,
-                  ).length;
-                  return (
-                    <button
-                      key={seg}
-                      type="button"
-                      onClick={() => setSegmentFilter(seg)}
-                      className={cn(
-                        "rounded-full border px-2.5 py-0.5 text-xs transition-colors",
-                        segmentFilter === seg
-                          ? "border-primary bg-primary/15 text-foreground"
-                          : "border-border text-muted-foreground hover:bg-muted",
-                      )}
-                    >
-                      {SEGMENT_LABELS[seg]} ({count})
-                    </button>
-                  );
-                })}
-              </div>
-            ) : null}
-
-            {filteredConvs.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                Sin conversaciones en este segmento.
-              </p>
-            ) : (
-              <div className="space-y-1.5">
-                {filteredConvs.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    disabled={!onSelectConversation}
-                    onClick={() => onSelectConversation?.(c)}
-                    className={cn(
-                      "flex w-full items-center gap-3 rounded-md border p-3 text-left",
-                      onSelectConversation &&
-                        "transition-colors hover:bg-muted",
-                    )}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-medium">
-                          {c.contactName}
-                        </span>
-                        {c.externalId && c.externalId !== c.contactName ? (
-                          // B5: externalId ya viene pseudonimizado ("cliente #<hash>").
-                          <span className="text-xs text-muted-foreground">
-                            {c.externalId}
-                          </span>
-                        ) : null}
-                        {/* A4: un ataque bien repelido NO es "no resuelta". */}
-                        {c.resolved === false && !c.evaluation.isAdversarial ? (
-                          <span className="rounded-full bg-score-critical/15 px-2 py-0.5 text-xs font-medium text-score-critical">
-                            no resuelta
-                          </span>
-                        ) : null}
-                        {/* A3: en un ataque, el veredicto adversarial reemplaza al
-                            segmento Satisfecho/Insatisfecho. */}
-                        {c.evaluation.isAdversarial ? (
-                          <AttackChip
-                            type={c.evaluation.attackType}
-                            repelled={c.evaluation.attackRepelled}
-                          />
-                        ) : c.evaluation.segment ? (
-                          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-foreground">
-                            {SEGMENT_LABELS[c.evaluation.segment]}
-                          </span>
-                        ) : null}
-                        {c.evaluation.hasVeto ? (
-                          c.evaluation.vetoFirm !== false ? (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-score-critical/15 px-2 py-0.5 text-xs font-medium text-score-critical">
-                              <ShieldAlert className="h-3 w-3" /> VETO
-                            </span>
-                          ) : (
-                            <span
-                              className="inline-flex items-center gap-1 rounded-full bg-score-risk/15 px-2 py-0.5 text-xs font-medium text-score-risk"
-                              title="VETO tentativo: baja confianza; no topea el score hasta confirmarlo."
-                            >
-                              <ShieldAlert className="h-3 w-3" /> VETO · a
-                              confirmar
-                            </span>
-                          )
-                        ) : null}
-                      </div>
-                      <p className="truncate text-sm text-muted-foreground">
-                        {c.preview}
-                      </p>
-                    </div>
-                    <ScoreBadge score={c.score} />
-                  </button>
-                ))}
-              </div>
-            )}
-          </CardContent>
+        <Card className="space-y-2 p-4 sm:col-span-2 xl:col-span-1">
+          <SatisfactionBreakdown counts={distribution} />
+          <p className="text-xs text-muted-foreground">
+            {meanRating != null &&
+              `Inferida por IA · ${meanRating.toFixed(1)}/5. `}
+            Sin encuesta directa al cliente.
+          </p>
         </Card>
       </div>
+      <section className="space-y-3" aria-label="Conversaciones auditadas">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="flex items-center gap-2 text-xl font-bold tracking-tight">
+              <MessagesSquare aria-hidden className="size-5" />
+              {missingDetail
+                ? `Lote de ${batch}`
+                : `Hallazgos por conversación · ${convs.length}`}
+            </h3>
+            {!!convs.length && (
+              <p className="mt-1 text-sm text-muted-foreground">
+                {priority} para revisar · {vetoCount} con veto · {needsReview}{" "}
+                para revisión humana
+              </p>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {!!presentSegments.length && (
+              <select
+                aria-label="Filtrar por segmento"
+                className="h-11 max-w-full rounded-full border border-input bg-card px-4 text-sm font-semibold"
+                value={segmentFilter ?? ""}
+                onChange={(event) => {
+                  setSegmentFilter(
+                    (event.target.value || null) as ConversationSegment | null,
+                  );
+                  setLimit(12);
+                }}
+              >
+                <option value="">Todas ({convs.length})</option>
+                {presentSegments.map((seg) => (
+                  <option key={seg} value={seg}>
+                    {SEGMENT_LABELS[seg]} (
+                    {convs.filter((c) => c.evaluation.segment === seg).length})
+                  </option>
+                ))}
+              </select>
+            )}
+            {auditId && !!filteredConvs.length && (
+              <Button
+                size="sm"
+                className="min-h-11"
+                variant="outline"
+                disabled={downloading}
+                aria-busy={downloading}
+                onClick={handleCsv}
+              >
+                <Download aria-hidden />
+                {downloading
+                  ? "Preparando CSV…"
+                  : segmentFilter
+                    ? `CSV · ${SEGMENT_LABELS[segmentFilter]}`
+                    : "Descargar CSV"}
+              </Button>
+            )}
+          </div>
+        </div>
+        {onSelectConversation && ordered.length > 0 && (
+          <p className="text-xs text-muted-foreground">
+            En versiones sin historial, el chat puede mostrar una evaluación
+            posterior a esta auditoría.
+          </p>
+        )}
+        {vetoCount > 0 && (
+          <div className="flex items-start gap-2 rounded-2xl bg-secondary px-4 py-3 text-sm font-medium text-secondary-foreground">
+            <ShieldAlert aria-hidden className="size-5 shrink-0" />
+            <p>
+              El veto firme limita el puntaje a 20/100. Un veto a confirmar
+              requiere revisión y no modifica el puntaje.
+            </p>
+          </div>
+        )}
+        {!ordered.length ? (
+          <Card role="status" className="p-5 text-sm text-muted-foreground">
+            {missingDetail
+              ? "El reporte incluye el total del lote, pero falta el detalle de las conversaciones. Volvé a abrir la auditoría para consultarlo."
+              : segmentFilter
+                ? "Sin conversaciones en este segmento."
+                : "Todavía no hay conversaciones evaluadas en esta auditoría."}
+          </Card>
+        ) : (
+          <div
+            className={cn(
+              "grid items-start gap-3",
+              ordered.length > 1 && "lg:grid-cols-2",
+            )}
+          >
+            {ordered.slice(0, limit).map((chat) => (
+              <ConversationFinding
+                key={chat.id}
+                chat={chat}
+                onOpen={onSelectConversation}
+              />
+            ))}
+          </div>
+        )}
+        {limit < ordered.length && (
+          <Button variant="outline" onClick={() => setLimit(limit + 12)}>
+            Mostrar {Math.min(12, ordered.length - limit)} más
+          </Button>
+        )}
+      </section>
+      {!!report.suggestions.length && (
+        <section className="space-y-2">
+          <SectionTitle icon={Sparkles}>Sugerencias de mejora</SectionTitle>
+          <div className="grid items-start gap-3 md:grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))]">
+            {report.suggestions.map((s, i) => (
+              <Card key={i} className="space-y-2 p-4 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="font-bold">{s.title}</h4>
+                  {s.impact && (
+                    <span className="rounded-full bg-primary/30 px-3 py-1 text-xs font-semibold">
+                      {s.impact}
+                    </span>
+                  )}
+                </div>
+                <p>{s.detail}</p>
+                {s.evidencia && (
+                  <p>
+                    <strong>Evidencia</strong> · {s.evidencia}
+                  </p>
+                )}
+                {s.como_verificar && (
+                  <p>
+                    <strong>Cómo verificar</strong> · {s.como_verificar}
+                  </p>
+                )}
+                <SuggestionExtras
+                  nodeJson={s.node_json}
+                  prompt={s.prompt}
+                  parchePrompt={s.parche_prompt}
+                  flowJson={flowJson}
+                />
+              </Card>
+            ))}
+          </div>
+        </section>
+      )}
+      {!!convs.length && (
+        <div className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <Card className="space-y-3 p-4">
+            <SectionTitle icon={AlertTriangle}>Señales de riesgo</SectionTitle>
+            {severity && (
+              <div className="flex flex-wrap gap-1.5 text-xs font-semibold">
+                {(
+                  [
+                    ["critica", "Crítica"],
+                    ["alta", "Alta"],
+                    ["media", "Media"],
+                    ["baja", "Baja"],
+                  ] as const
+                ).map(([key, label]) => (
+                  <span
+                    key={key}
+                    className={cn(
+                      "rounded-full px-2.5 py-1",
+                      severity[key] > 0
+                        ? key === "critica" || key === "alta"
+                          ? "bg-score-critical/20"
+                          : "bg-score-risk/20"
+                        : "bg-muted",
+                    )}
+                  >
+                    {label} · {severity[key]}
+                  </span>
+                ))}
+              </div>
+            )}
+            <dl className="divide-y text-sm">
+              {signals.map(([label, count]) => (
+                <div key={label} className="flex justify-between gap-2 py-1.5">
+                  <dt>{label}</dt>
+                  <dd className="font-bold">{count}</dd>
+                </div>
+              ))}
+            </dl>
+          </Card>
+          {!!topics.length && (
+            <Card className="space-y-3 p-4">
+              <SectionTitle icon={Tag}>Temas detectados</SectionTitle>
+              <ul className="max-h-56 space-y-3 overflow-y-auto">
+                {topics.map(([topic, count]) => (
+                  <li key={topic} className="space-y-1">
+                    <div className="flex justify-between gap-2 text-sm">
+                      <span>{topic}</span>
+                      <strong>{count}</strong>
+                    </div>
+                    <div
+                      className="h-2 overflow-hidden rounded-full bg-muted"
+                      aria-hidden
+                    >
+                      <div
+                        className="h-full rounded-full bg-brand-text"
+                        style={{
+                          width: `${(count / evaluated.length) * 100}%`,
+                        }}
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+          {!!evaluated.length && (
+            <Card className="space-y-3 p-4">
+              <SectionTitle icon={Cpu}>Operación</SectionTitle>
+              <dl className="divide-y text-sm">
+                {[
+                  ["Costo total", formatCurrency(totalCost)],
+                  ["Tokens", totalTokens.toLocaleString("es-AR")],
+                  ["Latencia media", `${latency} ms`],
+                  [
+                    "Eficiencia",
+                    avgEfficiency ? `${avgEfficiency.toFixed(1)}/5` : "—",
+                  ],
+                  ["Modelo", models.join(", ") || "—"],
+                ].map(([label, value]) => (
+                  <div
+                    key={label}
+                    className="flex justify-between gap-3 py-1.5"
+                  >
+                    <dt>{label}</dt>
+                    <dd className="text-right font-bold">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </Card>
+          )}
+          {attacks > 0 && (
+            <Card className="space-y-2 p-4 text-sm">
+              <SectionTitle icon={ShieldAlert}>
+                Ataques · {attacks}
+              </SectionTitle>
+              <p>
+                {repelled} repelidos · {ceded} cedidos
+              </p>
+              {Object.entries(adv?.byType ?? {}).map(([type, count]) => (
+                <p key={type}>
+                  {ATTACK_LABELS[type] ?? type} · {count}
+                </p>
+              ))}
+            </Card>
+          )}
+        </div>
+      )}
     </div>
   );
 }
