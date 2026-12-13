@@ -44,6 +44,13 @@ export function QueryError({
     >
       {status === 403 ? (
         <p>Sin acceso. Pedí permiso al responsable del proyecto.</p>
+      ) : status === 404 ? (
+        <>
+          <p>Este recurso ya no está disponible.</p>
+          <Button asChild variant="outline">
+            <Link href="/projects">Ver proyectos</Link>
+          </Button>
+        </>
       ) : status === 401 ? (
         <>
           <p>Tu sesión venció.</p>

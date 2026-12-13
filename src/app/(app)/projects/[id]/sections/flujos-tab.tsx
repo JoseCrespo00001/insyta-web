@@ -140,7 +140,7 @@ export function FlujosTab({
               <CardContent />
               <CardFooter className="gap-2">
                 <Button variant="outline" size="sm" asChild>
-                  <Link href={`/flows/${flujo.id}`}>
+                  <Link href={`/flows/${encodeURIComponent(flujo.id)}?from=project&project=${encodeURIComponent(projectId)}`}>
                     <Eye className="h-4 w-4" />
                     Ver flujo
                   </Link>

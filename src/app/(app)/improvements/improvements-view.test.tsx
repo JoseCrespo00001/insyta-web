@@ -164,6 +164,77 @@ it("distingue carga, fallo, vacío y búsqueda sin resultados y conserva el foco
   expect(location.search).toBe("?project=p2");
 });
 
+it("actualiza la única región de estado cuando cambia el número de flujos visibles", () => {
+  navigate("/improvements?project=p2");
+  byProject.mockReturnValue({ data: flows });
+  const { container, rerender } = render(<ImprovementsView />);
+  const input = screen.getByRole("textbox", { name: "Buscar flujo" });
+  const status = screen.getByRole("status");
+  expect(status).toHaveAttribute("aria-atomic", "true");
+  const observer = new MutationObserver(() => {});
+  observer.observe(status, {
+    childList: true,
+    characterData: true,
+    subtree: true,
+  });
+
+  function expectResults(text: string, names: string[]) {
+    expect(screen.getByRole("status")).toBe(status);
+    expect(
+      Array.from(
+        container.querySelectorAll(
+          '[role~="status"], [role~="alert"], [role~="log"], [aria-live="polite"], [aria-live="assertive"]',
+        ),
+      ),
+    ).toEqual([status]);
+    expect(status.textContent).toBe(text);
+    const links = screen.queryAllByRole("link", { name: /Revisar mejoras/ });
+    expect(links).toHaveLength(names.length);
+    for (const name of names) {
+      expect(
+        screen.getByRole("link", { name: new RegExp(name) }),
+      ).toBeVisible();
+    }
+  }
+
+  try {
+    expectResults("2 flujos", ["Ingreso", "Devolución"]);
+    fireEvent.change(input, { target: { value: "devolucion" } });
+    expectResults("1 flujo", ["Devolución"]);
+    expect(observer.takeRecords()).toHaveLength(1);
+
+    fireEvent.change(input, { target: { value: " DEVOLUCIÓN " } });
+    expectResults("1 flujo", ["Devolución"]);
+    expect(observer.takeRecords()).toHaveLength(0);
+    rerender(<ImprovementsView />);
+    expectResults("1 flujo", ["Devolución"]);
+    expect(observer.takeRecords()).toHaveLength(0);
+
+    fireEvent.change(input, { target: { value: "ingreso" } });
+    expectResults("1 flujo", ["Ingreso"]);
+    expect(observer.takeRecords()).toHaveLength(0);
+    expect(new URLSearchParams(location.search).get("project")).toBe("p2");
+    expect(new URLSearchParams(location.search).get("q")).toBe("ingreso");
+
+    fireEvent.change(input, { target: { value: "nada" } });
+    expectResults("0 flujos", []);
+    expect(screen.getByText("Sin flujos para esta búsqueda.")).toBeVisible();
+    expect(observer.takeRecords()).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Limpiar búsqueda" }));
+    expectResults("2 flujos", ["Ingreso", "Devolución"]);
+    expect(observer.takeRecords()).toHaveLength(1);
+    expect(input).toHaveValue("");
+    expect(input).toHaveFocus();
+    expect(
+      screen.getByRole("combobox", { name: "Filtrar por proyecto" }),
+    ).toHaveValue("p2");
+    expect(location.search).toBe("?project=p2");
+  } finally {
+    observer.disconnect();
+  }
+});
+
 it.each(["project=ajeno", "project=p1&project=p2"])(
   "no mezcla listas con un proyecto inexistente o ambiguo (%s)",
   (query) => {
@@ -174,3 +245,18 @@ it.each(["project=ajeno", "project=p1&project=p2"])(
     expect(byProject).not.toHaveBeenCalled();
   },
 );
+
+it("mantiene la búsqueda al cambiar de proyecto y actualiza el enlace del flujo", () => {
+  navigate("/improvements?project=p1&q=ingreso");
+  byProject.mockReturnValue({ data: flows });
+  const { rerender } = render(<ImprovementsView />);
+  fireEvent.change(screen.getByRole("combobox"), { target: { value: "p2" } });
+  rerender(<ImprovementsView />);
+  expect(location.search).toBe("?project=p2&q=ingreso");
+  expect(screen.getByLabelText("Buscar flujo")).toHaveValue("ingreso");
+  expect(screen.getByRole("status")).toHaveTextContent("1 flujo");
+  expect(screen.getByRole("link", { name: /Revisar mejoras/ })).toHaveAttribute(
+    "href",
+    "/flows/f1?project=p2&q=ingreso&from=improvements",
+  );
+});

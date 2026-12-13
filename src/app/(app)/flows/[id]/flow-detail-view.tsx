@@ -164,10 +164,16 @@ export function FlowDetailView({ flowId }: { flowId: string }) {
   const router = useRouter();
   const params = useSearchParams();
   const fromImprovements = params.get("from") === "improvements";
-  const returnHref = improvementsHref(
-    params.get("project") ?? "",
-    params.get("q") ?? "",
-  );
+  const project = params.get("project") ?? "";
+  const fromProject =
+    params.get("from") === "project" &&
+    params.getAll("project").length === 1 &&
+    /^[\w-]+$/.test(project);
+  const returnHref = fromProject
+    ? `/projects/${project}?tab=flujos`
+    : fromImprovements
+      ? improvementsHref(project, params.get("q") ?? "")
+      : improvementsHref();
   const { data: flujo, isLoading, error, refetch } = useFlow(flowId);
   const updateFlow = useUpdateFlow();
   const deleteFlow = useDeleteFlow();
@@ -177,10 +183,26 @@ export function FlowDetailView({ flowId }: { flowId: string }) {
   const flowAudit = useAuditFlow(flowId);
   const [applyingId, setApplyingId] = React.useState<string | null>(null);
 
-  // Aplica una mejora: el nodo ya viene mergeado en el JSON completo del flujo
-  // (lo arma SuggestionExtras). Lo guardamos como una versión nueva y marcamos
-  // la mejora como aplicada.
-  function applyImprovement(imp: ImprovementDto, mergedFlowJson: string) {
+  // El PUT crea una versión por solicitud. Un reintento del PATCH nunca debe repetirlo.
+  const [saved, setSaved] = React.useState<
+    Record<string, "pending" | "applied">
+  >({});
+
+  async function markApplied(id: string) {
+    setApplyingId(id);
+    try {
+      await updateImprovement.mutateAsync({ id, status: "applied" });
+      setSaved((prev) => ({ ...prev, [id]: "applied" }));
+      toast.success("Mejora aplicada — nueva versión guardada");
+    } catch {
+      setSaved((prev) => ({ ...prev, [id]: "pending" }));
+    } finally {
+      setApplyingId(null);
+    }
+  }
+
+  async function applyImprovement(imp: ImprovementDto, mergedFlowJson: string) {
+    if (applyingId || saved[imp.id]) return;
     let parsed: unknown;
     try {
       parsed = JSON.parse(mergedFlowJson);
@@ -189,25 +211,21 @@ export function FlowDetailView({ flowId }: { flowId: string }) {
       return;
     }
     setApplyingId(imp.id);
-    updateFlow.mutate(
-      {
+    try {
+      await updateFlow.mutateAsync({
         id: flowId,
         flowJson: parsed,
         versionLabel: `Mejora: ${imp.title}`,
         versionSource: "improvement",
-      },
-      {
-        onSuccess: () => {
-          updateImprovement.mutate({ id: imp.id, status: "applied" });
-          toast.success("Mejora aplicada — nueva versión guardada");
-          setApplyingId(null);
-        },
-        onError: (err) => {
-          toast.error(`No se pudo aplicar: ${(err as Error).message}`);
-          setApplyingId(null);
-        },
-      },
-    );
+      });
+    } catch {
+      toast.error(
+        "No se pudo confirmar el guardado. Revisá el historial antes de reintentar.",
+      );
+      setApplyingId(null);
+      return;
+    }
+    await markApplied(imp.id);
   }
 
   const [draft, setDraft] = React.useState("");
@@ -328,8 +346,7 @@ export function FlowDetailView({ flowId }: { flowId: string }) {
     deleteFlow.mutate(flowId, {
       onSuccess: () => {
         toast.success(`Flujo "${flujo.name}" eliminado`, { id: toastId });
-        if (fromImprovements) router.replace(returnHref);
-        else router.back();
+        router.replace(returnHref);
       },
       onError: (err) =>
         toast.error(`No se pudo eliminar: ${(err as Error).message}`, {
@@ -342,22 +359,12 @@ export function FlowDetailView({ flowId }: { flowId: string }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 max-w-full">
-          {fromImprovements ? (
-            <Button variant="outline" size="sm" className="mb-2" asChild>
-              <Link replace href={returnHref}>
-                <ArrowLeft aria-hidden /> Volver a Mejoras
-              </Link>
-            </Button>
-          ) : (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="-ml-2 mb-1 text-muted-foreground"
-              onClick={() => router.back()}
-            >
-              <ArrowLeft aria-hidden /> Volver
-            </Button>
-          )}
+          <Button variant="outline" size="sm" className="mb-2" asChild>
+            <Link replace href={returnHref}>
+              <ArrowLeft aria-hidden />{" "}
+              {fromProject ? "Volver a Flujos" : "Volver a Mejoras"}
+            </Link>
+          </Button>
           {editingName ? (
             <div className="flex items-center gap-2">
               <Input
@@ -433,11 +440,6 @@ export function FlowDetailView({ flowId }: { flowId: string }) {
           className="flex flex-wrap items-center justify-between gap-3 p-5"
         >
           <p>No encontramos este flujo.</p>
-          {!fromImprovements && (
-            <Button asChild>
-              <Link href="/improvements">Volver a Mejoras</Link>
-            </Button>
-          )}
         </Card>
       ) : error || (!isLoading && !flujo) ? (
         <QueryError error={error} retry={() => refetch()} />
@@ -683,19 +685,22 @@ export function FlowDetailView({ flowId }: { flowId: string }) {
                     </p>
                     {improvements.map((imp) => {
                       const applicable = Boolean(imp.nodeJson || imp.prompt);
+                      const applied =
+                        imp.status === "applied" || saved[imp.id] === "applied";
+                      const retryStatus =
+                        !applied && saved[imp.id] === "pending";
                       return (
                         <div
                           key={imp.id}
                           className={cn(
                             "rounded-2xl border p-3 [overflow-wrap:anywhere]",
-                            imp.status === "applied" &&
-                              "border-score-good/30 bg-score-good/5",
+                            applied && "border-score-good/30 bg-score-good/5",
                           )}
                         >
                           <div className="flex flex-wrap items-start justify-between gap-2">
                             <p className="text-sm font-bold">{imp.title}</p>
                             <div className="flex flex-wrap items-center gap-1.5">
-                              {imp.status === "applied" ? (
+                              {applied ? (
                                 <span className="inline-flex items-center gap-1 rounded-full bg-score-good/15 px-2 py-0.5 text-xs font-medium text-brand-text">
                                   <Check className="h-3 w-3" />
                                   Aplicada
@@ -722,16 +727,39 @@ export function FlowDetailView({ flowId }: { flowId: string }) {
                           <p className="mt-1 text-sm text-muted-foreground">
                             {imp.detail}
                           </p>
+                          {retryStatus && (
+                            <div
+                              role="alert"
+                              className="mt-3 space-y-2 text-sm"
+                            >
+                              <p>
+                                La versión se guardó, pero no se pudo confirmar
+                                la mejora como aplicada.
+                              </p>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={!!applyingId}
+                                onClick={() => void markApplied(imp.id)}
+                              >
+                                Reintentar solo el estado
+                              </Button>
+                            </div>
+                          )}
                           {applicable ? (
                             <SuggestionExtras
                               nodeJson={imp.nodeJson}
                               prompt={imp.prompt}
                               flowJson={flujo?.json}
-                              onApply={(merged) =>
-                                applyImprovement(imp, merged)
+                              onApply={
+                                retryStatus ||
+                                (applyingId && applyingId !== imp.id)
+                                  ? undefined
+                                  : (merged) =>
+                                      void applyImprovement(imp, merged)
                               }
                               applying={applyingId === imp.id}
-                              applied={imp.status === "applied"}
+                              applied={applied}
                             />
                           ) : (
                             <p className="mt-2 rounded-md border border-dashed bg-muted/30 px-3 py-2 text-xs text-muted-foreground">

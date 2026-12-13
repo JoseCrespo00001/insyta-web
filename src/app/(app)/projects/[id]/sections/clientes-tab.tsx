@@ -4,6 +4,7 @@ import * as React from "react";
 import { Clock, Download, ShieldAlert, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 
+import { QueryError } from "@/components/shared/query-error";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { downloadClientsCsv } from "@/lib/projects/export";
@@ -39,7 +40,7 @@ function HourHistogram({ hours }: { hours: number[] }) {
 
 function ProfileView({ p }: { p: ClientProfile }) {
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 [overflow-wrap:anywhere]">
       <div className="flex items-center gap-2">
         {p.respectful ? (
           <ShieldCheck className="h-5 w-5 text-score-good" />
@@ -61,18 +62,18 @@ function ProfileView({ p }: { p: ClientProfile }) {
       <div className="grid grid-cols-3 gap-2 text-center">
         <div className="rounded-lg border p-2">
           <p className="text-lg font-bold">{p.conversations}</p>
-          <p className="text-[11px] text-muted-foreground">conversaciones</p>
+          <p className="text-[11px] text-muted-foreground">Chats</p>
         </div>
         <div className="rounded-lg border p-2">
           <p className="text-lg font-bold">{p.avgScore ?? "—"}</p>
-          <p className="text-[11px] text-muted-foreground">score prom.</p>
+          <p className="text-[11px] text-muted-foreground">Puntaje</p>
         </div>
         <div className="rounded-lg border p-2">
           <p className="text-lg font-bold">
             {p.avgSatisfaction ?? "—"}
             <span className="text-xs text-muted-foreground">/5</span>
           </p>
-          <p className="text-[11px] text-muted-foreground">satisfacción</p>
+          <p className="text-[11px] text-muted-foreground">Satisfacción</p>
         </div>
       </div>
 
@@ -108,9 +109,21 @@ function ProfileView({ p }: { p: ClientProfile }) {
 }
 
 export function ClientesTab({ projectId }: { projectId: string }) {
-  const { data: clients = [], isLoading } = useClients(projectId);
+  const {
+    data: clients = [],
+    isLoading,
+    error,
+    refetch,
+  } = useClients(projectId);
   const [selected, setSelected] = React.useState<string | null>(null);
-  const { data: profile } = useClient(projectId, selected);
+  const active = clients.some((client) => client.userKey === selected)
+    ? selected
+    : null;
+  const {
+    data: profile,
+    error: profileError,
+    refetch: reloadProfile,
+  } = useClient(projectId, active);
   const [downloading, setDownloading] = React.useState(false);
 
   async function handleDownload() {
@@ -124,13 +137,13 @@ export function ClientesTab({ projectId }: { projectId: string }) {
     }
   }
 
+  if (error) return <QueryError error={error} retry={() => void refetch()} />;
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="max-w-xl text-sm text-muted-foreground">
-          Perfil de cada cliente para personalizar la atención: si es
-          respetuoso, su recurrencia y a qué hora responde (UTC). Se llena al
-          correr auditorías.
+          Elegí un cliente para ver sus temas y horarios de actividad (UTC).
         </p>
         <Button
           variant="outline"
@@ -138,12 +151,15 @@ export function ClientesTab({ projectId }: { projectId: string }) {
           onClick={handleDownload}
           disabled={downloading || clients.length === 0}
         >
-          <Download className="mr-1 h-4 w-4" /> Descargar CSV
+          <Download aria-hidden className="mr-1 size-4" />{" "}
+          {downloading ? "Descargando…" : "Descargar CSV"}
         </Button>
       </div>
 
       {isLoading ? (
-        <p className="text-sm text-muted-foreground">Cargando clientes…</p>
+        <p role="status" className="text-sm text-muted-foreground">
+          Cargando clientes…
+        </p>
       ) : clients.length === 0 ? (
         <Card>
           <CardContent className="p-6 text-sm text-muted-foreground">
@@ -151,16 +167,17 @@ export function ClientesTab({ projectId }: { projectId: string }) {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[1fr_1.1fr]">
-          <div className="space-y-1.5">
+        <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+          <div className="max-h-[45vh] space-y-1.5 overflow-y-auto p-1 lg:max-h-[65vh]">
             {clients.map((c) => (
               <button
                 key={c.userKey}
                 type="button"
+                aria-pressed={active === c.userKey}
                 onClick={() => setSelected(c.userKey)}
                 className={cn(
-                  "flex w-full items-center gap-3 rounded-md border p-3 text-left transition-colors hover:bg-muted",
-                  selected === c.userKey && "border-primary bg-primary/5",
+                  "flex w-full items-center gap-3 rounded-2xl border p-3 text-left hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring motion-safe:transition-colors",
+                  active === c.userKey && "border-ring bg-primary/15",
                 )}
               >
                 {c.respectful ? (
@@ -185,8 +202,9 @@ export function ClientesTab({ projectId }: { projectId: string }) {
                     </span>
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    {c.conversations} conv · score {c.avgScore ?? "—"} · sat{" "}
-                    {c.avgSatisfaction ?? "—"}/5
+                    {c.conversations} {c.conversations === 1 ? "chat" : "chats"}{" "}
+                    · Puntaje {c.avgScore ?? "—"} · Satisfacción{" "}
+                    {c.avgSatisfaction == null ? "—" : `${c.avgSatisfaction}/5`}
                   </p>
                 </div>
               </button>
@@ -195,12 +213,20 @@ export function ClientesTab({ projectId }: { projectId: string }) {
 
           <Card>
             <CardContent className="p-4">
-              {!selected ? (
+              {!active ? (
                 <p className="py-8 text-center text-sm text-muted-foreground">
                   Elegí un cliente para ver su perfil.
                 </p>
+              ) : profileError ? (
+                <QueryError
+                  error={profileError}
+                  retry={() => void reloadProfile()}
+                />
               ) : !profile ? (
-                <p className="py-8 text-center text-sm text-muted-foreground">
+                <p
+                  role="status"
+                  className="py-8 text-center text-sm text-muted-foreground"
+                >
                   Cargando perfil…
                 </p>
               ) : (

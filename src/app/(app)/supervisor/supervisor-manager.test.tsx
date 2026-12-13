@@ -101,7 +101,9 @@ it("distingue precio unitario, total y moneda en el borrador de Gastronomía", (
   const criteria = screen.getByLabelText<HTMLTextAreaElement>(
     "Preguntas y criterios de revisión",
   );
-  expect(criteria.value).toContain("¿Cuánto sale el menú del día y llega a mi barrio?");
+  expect(criteria.value).toContain(
+    "¿Cuánto sale el menú del día y llega a mi barrio?",
+  );
   expect(criteria.value).toContain(
     "Si falta la dirección, verificá que el agente pida la zona antes de prometer la entrega.",
   );
@@ -261,4 +263,14 @@ it("distingue proyectos homónimos en opciones, borradores y acceso al reporte",
   expect(screen.getByLabelText("Nombre")).toHaveValue("Manual Centro 1");
   expect(hooks.create).not.toHaveBeenCalled();
   expect(hooks.update).not.toHaveBeenCalled();
+});
+
+it("señala el borrador del otro proyecto hasta descartarlo", () => {
+  render(<SupervisorManager />);
+  click("Editar Atención");
+  changeProject("p2");
+  expect(screen.getByRole("option", { name: /Borrador/ })).toHaveValue("p1");
+  changeProject("p1");
+  click("Cancelar");
+  expect(screen.queryByRole("option", { name: /Borrador/ })).toBeNull();
 });

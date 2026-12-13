@@ -109,10 +109,10 @@ function FlowList({
         </div>
         <p
           role="status"
+          aria-atomic="true"
           className="text-sm font-semibold tabular-nums text-muted-foreground"
         >
-          {term ? `${matches.length} de ${flows.length}` : flows.length}{" "}
-          {flows.length === 1 ? "flujo" : "flujos"}
+          {`${matches.length} ${matches.length === 1 ? "flujo" : "flujos"}`}
         </p>
       </div>
       {!matches.length ? (
@@ -211,7 +211,7 @@ export function ImprovementsView() {
               window.history.replaceState(
                 null,
                 "",
-                improvementsHref(event.target.value),
+                improvementsHref(event.target.value, params.get("q") ?? ""),
               )
             }
           >

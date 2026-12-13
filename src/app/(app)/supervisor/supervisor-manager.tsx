@@ -303,7 +303,7 @@ export function SupervisorManager() {
               <Label htmlFor="supervisor-project">Proyecto</Label>
               <select
                 id="supervisor-project"
-                className="h-11 w-full min-w-0 truncate rounded-xl border border-input bg-card px-3 text-sm"
+                className="h-11 w-full min-w-0 truncate rounded-full border border-input bg-card px-3 text-sm"
                 value={projectId}
                 title={selectedLabel}
                 disabled={busy}
@@ -316,6 +316,7 @@ export function SupervisorManager() {
                 {projects.map((p) => (
                   <option key={p.publicId} value={p.publicId}>
                     {projectLabel(p, projects)}
+                    {drafts[p.publicId] ? " · Borrador" : ""}
                   </option>
                 ))}
               </select>
@@ -362,7 +363,10 @@ export function SupervisorManager() {
                 salgas. Guardar no inicia una auditoría.
               </p>
             </div>
-            <fieldset disabled={busy} className="min-w-0 space-y-5">
+            <fieldset
+              disabled={busy}
+              className="grid min-w-0 gap-5 md:grid-cols-2"
+            >
               <div className="space-y-2">
                 <Label htmlFor="supervisor-name">Nombre</Label>
                 <Input
@@ -534,7 +538,7 @@ export function SupervisorManager() {
                 </div>
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-2 md:col-span-2">
                 <Label htmlFor="supervisor-criteria">
                   Preguntas y criterios de revisión
                 </Label>
@@ -559,7 +563,7 @@ export function SupervisorManager() {
                 intentar. Conservamos tu borrador.
               </p>
             )}
-            <div className="flex flex-wrap justify-end gap-2">
+            <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
               <Button variant="ghost" onClick={closeDraft} disabled={busy}>
                 Cancelar
               </Button>

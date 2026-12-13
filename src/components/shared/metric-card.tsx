@@ -9,33 +9,40 @@ export function MetricCard({
   sub,
   valueClass,
   icon: Icon,
+  accent = "primary",
 }: {
   label: string;
   value: string | number;
   sub?: string;
   valueClass?: string;
   icon: LucideIcon;
+  accent?: "primary" | "secondary";
 }) {
   return (
-    <Card className="flex flex-col justify-between gap-5 p-4 sm:p-5">
-      <div className="flex items-center justify-between gap-2">
-        <span className="min-w-0 [overflow-wrap:anywhere] text-sm font-semibold text-muted-foreground">
-          {label}
-        </span>
-        <Icon
-          aria-hidden
-          className="size-9 shrink-0 rounded-full bg-primary/35 p-2 text-brand-text dark:bg-primary/10 sm:size-10"
-        />
-      </div>
+    <Card className="flex flex-col justify-between gap-4 p-4 [overflow-wrap:anywhere] sm:p-5">
+      <span className="text-sm font-semibold text-muted-foreground">
+        {label}
+      </span>
       <div>
-        <p
-          className={cn(
-            "[overflow-wrap:anywhere] text-3xl font-bold leading-none tracking-tight tabular-nums sm:text-4xl",
-            valueClass,
-          )}
-        >
-          {value}
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p
+            className={cn(
+              "min-w-0 text-3xl font-bold leading-none tracking-tight tabular-nums sm:text-4xl",
+              valueClass,
+            )}
+          >
+            {value}
+          </p>
+          <Icon
+            aria-hidden
+            className={cn(
+              "size-9 shrink-0 rounded-full p-2 sm:size-10",
+              accent === "secondary"
+                ? "bg-secondary text-secondary-foreground"
+                : "bg-primary text-primary-foreground",
+            )}
+          />
+        </div>
         {sub && <p className="mt-2 text-sm text-muted-foreground">{sub}</p>}
       </div>
     </Card>
