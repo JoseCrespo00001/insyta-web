@@ -1,93 +1,125 @@
 {
   "metadata": {
-    "title": "Insyta — El supervisor de tus agentes de IA",
+    "title": "Auditoría de conversaciones con IA · Insyta",
     "titleTemplate": "%s · Insyta",
-    "description": "Conecta tu agente, ve dónde falla, y deja que nuestra IA lo mejore automáticamente."
+    "description": "Insyta compara los chats de tu bot con tus reglas y te muestra qué respuesta corregir."
   },
   "nav": {
     "howItWorks": "Cómo funciona",
     "features": "Producto",
     "integrations": "Integraciones",
-    "dashboard": "Dashboard",
+    "dashboard": "Resultados",
     "problem": "Problema",
-    "faq": "FAQ",
+    "faq": "Ayuda",
     "login": "Ingresar",
-    "cta": "Demo",
+    "cta": "Crear cuenta",
     "toggleTheme": "Cambiar tema",
-    "openMenu": "Abrir menú"
+    "openMenu": "Abrir menú",
+    "examples": "Ver ejemplos",
+    "proof": "La prueba",
+    "contact": "Contacto",
+    "top": "Insyta · Volver al inicio",
+    "return": "Retorno"
   },
   "hero": {
-    "badge": "Mejora continua para agentes de IA",
-    "title": "El supervisor que tu agente de IA necesita",
-    "subtitle": "Conectá tus conversaciones de WhatsApp e Instagram y obtené un dashboard accionable: scores, tendencias, alertas y propuestas de mejora para ver dónde tu agente resolvió y dónde te está costando ventas.",
-    "ctaPrimary": "Empezar",
-    "ctaSecondary": "Ver cómo funciona",
-    "trust": "Sin código · Conecta en 5 minutos · WhatsApp, WATI, Respond.io y SDK",
-    "cardsHint": "Conversaciones reales evaluadas · hacé click para ver el expediente",
-    "card": {
-      "label": "Conversación evaluada",
-      "id": "conv_8f3a · tracking de pedido",
-      "score": "Score",
-      "resolution": "Resolución",
-      "resolutionValue": "Parcial",
-      "satisfaction": "Satisfacción",
-      "satisfactionValue": "2 / 5",
-      "frustration": "Frustración",
-      "frustrationValue": "Alta",
-      "patternLabel": "Patrón detectado",
-      "pattern": "Tracking de pedido + frustración — score 31% bajo el baseline",
-      "improvementLabel": "Mejora propuesta",
-      "improvement": "Pedir nº de pedido antes de escalar y dar un ETA concreto.",
-      "delta": "+18 pts al re-auditar"
+    "pageTitle": "Auditoría de conversaciones con IA",
+    "badge": "Auditoría de chats con IA",
+    "lineOne": "Auditá cada",
+    "lineTwo": "respuesta de",
+    "accent": "tus bots.",
+    "subtitle": "Insyta compara los chats de tu bot con tus reglas y te muestra qué respuesta corregir.",
+    "ctaPrimary": "Empezar a auditar",
+    "ctaSecondary": "Cómo funciona",
+    "replay": "Repetir animación",
+    "sample": "Ejemplo ficticio",
+    "explore": "Explorar chats",
+    "back": "Volver al resumen",
+    "reply": "90 días",
+    "rule": "30 días",
+    "alt": "El bot ofrece 90 días. La política permite 30 con etiqueta. El supervisor ve el plazo incorrecto y un puntaje de 28 sobre 100.",
+    "labels": {
+      "chat": "Tu bot",
+      "rule": "Tu política",
+      "review": "Revisar plazo"
+    },
+    "zoom": "{layer} · {value} · Ver detalle",
+    "details": {
+      "chat": "El bot promete 90 días para devolver una campera.",
+      "rule": "La tienda acepta devoluciones en 30 días, con etiqueta.",
+      "review": "El plazo es incorrecto. Revisá el mensaje antes del reclamo."
     }
   },
   "problem": {
-    "eyebrow": "El problema",
-    "title": "Tu agente atiende solo. ¿Quién lo controla?",
-    "subtitle": "Las PyMEs que venden por WhatsApp e Instagram no tienen visibilidad sobre la calidad de lo que responde su bot. Cada conversación que falla es una venta perdida — y nadie se entera.",
-    "beforeTitle": "Hoy: canal opaco",
-    "before": [
-      "Sin sistema de monitoreo de calidad de las respuestas",
-      "No sabés en qué conversaciones falló el bot",
-      "Solo reportes agregados: cantidad de mensajes y tiempos",
-      "La dueña decide a ciegas, sin datos",
-      "Alucinaciones que nadie ve hasta que llega el reclamo"
-    ],
-    "afterTitle": "Con Insyta: canal medible",
-    "after": [
-      "Puntaje de calidad por conversación, en tiempo real",
-      "Alertas tempranas ante desvíos estadísticos (SPC + drift)",
-      "Recomendaciones de mejora validadas, no corazonadas",
-      "Ciclo completo: detectar → diagnosticar → mejorar → verificar",
-      "Detecta cuando el bot cambia de comportamiento (degradación, cambio de proveedor)"
-    ]
+    "eyebrow": "Una alucinación, en un chat",
+    "title": "¿Qué debería haber dicho?",
+    "question": "¿Puedo devolver la campera?",
+    "original": "Sí, tenés 90 días, incluso sin etiqueta.",
+    "better": "Sí, tenés 30 días y necesitás la etiqueta.",
+    "before": "Respuesta del bot",
+    "after": "Respuesta sugerida",
+    "toggle": "Ver corrección",
+    "undo": "Ver original",
+    "policy": "Política de la tienda",
+    "deadline": "Plazo",
+    "condition": "Etiqueta",
+    "yes": "Obligatoria",
+    "wrong": "El bot inventó el plazo y omitió una condición.",
+    "right": "La sugerencia respeta ambas reglas.",
+    "days": "30 días"
+  },
+  "proof": {
+    "title": "¿Funciona en la práctica?",
+    "now": "¿Por qué ahora?",
+    "why": "Un precio desactualizado puede repetirse en cientos de chats.",
+    "size": "USD 14.300 millones",
+    "scope": "Mercado mundial estimado de IA conversacional en 2025. La auditoría es un segmento.",
+    "test": "Prueba controlada con DeepSeek",
+    "method": "Auditamos 4 chats ficticios. Insyta detectó 2 consultas sin resolver y una oportunidad de compra pendiente.",
+    "examples": "Explorá los ejemplos",
+    "us": "¿Por qué Insyta?",
+    "reason": "Del puntaje al mensaje exacto. Ajustá el bot y compará los mismos chats con las mismas reglas.",
+    "pilot": "Probar con mi equipo"
+  },
+  "savings": {
+    "title": "¿Cuándo recuperás la inversión?",
+    "example": "Simulá un mes",
+    "reset": "Restablecer ejemplo",
+    "hours": "Horas de revisión ahorradas",
+    "rate": "Costo por hora del equipo",
+    "cost": "Costo total de la auditoría",
+    "net": "Valor neto estimado por mes",
+    "loss": "Costo mensual sin cubrir",
+    "formula": "{gross} en tiempo recuperado menos {cost} de auditoría.",
+    "threshold": "Para cubrir el costo necesitás ahorrar {hours, plural, one {# hora completa} other {# horas completas}} de revisión al mes.",
+    "free": "Con costo cero, todo el tiempo recuperado suma.",
+    "zero": "Ingresá un costo por hora para estimar el punto de equilibrio.",
+    "note": "Simulación en USD. Incluí el servicio y el modelo. Las horas liberadas no garantizan ahorro en efectivo."
   },
   "howItWorks": {
-    "eyebrow": "Cómo funciona",
-    "title": "Un loop cerrado que mejora a tu agente cada semana",
-    "subtitle": "No es analytics ni observabilidad pasiva. Es el ciclo completo que supervisa, corrige y verifica a tu agente: detectar → diagnosticar → mejorar → verificar.",
+    "title": "Cómo funciona",
     "steps": [
       {
-        "step": "01",
-        "title": "Conecta tu agente",
-        "description": "WhatsApp, WATI, Respond.io o nuestro SDK. Sin tocar tu bot, en minutos."
+        "title": "Seleccioná el chat",
+        "description": "Con el CSV importado, marcá el chat de Lucía y elegí «Auditar (1)»."
       },
       {
-        "step": "02",
-        "title": "Diagnosticamos cada conversación",
-        "description": "Un LLM-as-judge puntúa resolución, satisfacción, tono y frustración de 0 a 100, y vigilamos los desvíos con control estadístico de procesos."
+        "title": "Iniciá la auditoría",
+        "description": "Pulsá «Correr auditoría (1)». Insyta contrasta los 90 días sin etiqueta que ofreció el bot con la política de la tienda."
       },
       {
-        "step": "03",
-        "title": "Detectamos patrones y drift",
-        "description": "Agrupamos las conversaciones malas por tema y dimensión, y alertamos cuando el agente empieza a degradarse."
-      },
-      {
-        "step": "04",
-        "title": "Mejoramos y verificamos",
-        "description": "Proponemos cambios al prompt, los validamos con regresión semántica y medimos el impacto comparando auditorías antes y después de cada mejora."
+        "title": "Revisá el hallazgo",
+        "description": "Abrí «Ver reporte». El chat quedó en riesgo alto (28/100). La tienda admite 30 días con etiqueta."
       }
-    ]
+    ],
+    "play": "Reproducir recorrido",
+    "pause": "Pausar recorrido",
+    "restart": "Volver a reproducir",
+    "video": "Ejemplo ficticio de una auditoría del chat de Lucía, sin audio",
+    "error": "No se pudo cargar el video. Reintentá la descarga o seguí los tres pasos escritos.",
+    "blocked": "El navegador no pudo iniciar el video. Volvé a pulsar el botón de reproducción.",
+    "retry": "Reintentar reproducción",
+    "seek": "Posición del recorrido",
+    "position": "{time} de {duration}"
   },
   "features": {
     "eyebrow": "Producto",
@@ -132,10 +164,10 @@
     ]
   },
   "dashboardPreview": {
-    "eyebrow": "El panel",
-    "title": "Un dashboard accionable, no otro panel de métricas",
-    "subtitle": "Todo lo que pasó en tus chats de WhatsApp e Instagram, en un solo lugar: qué resolvió el agente, qué se le escapó y qué cambiar para vender más.",
-    "windowUrl": "app.insyta.com/dashboard",
+    "eyebrow": "Resultados",
+    "title": "Qué chats revisar primero",
+    "subtitle": "El puntaje te orienta. El mensaje y el contexto te ayudan a decidir qué cambiar.",
+    "windowUrl": "Ejemplo de auditoría · Tienda online",
     "kpis": [
       { "label": "Conversaciones", "value": "1.284", "sub": "+128 esta semana" },
       { "label": "Score promedio", "value": "76", "delta": 6 },
@@ -184,36 +216,36 @@
     "improvementDelta": "+18 pts al re-auditar"
   },
   "faq": {
-    "eyebrow": "FAQ",
     "title": "Preguntas frecuentes",
-    "items": [
-      {
-        "q": "¿Insyta reemplaza mi chatbot?",
-        "a": "No. Insyta es la capa de mejora que vive sobre tu bot actual. No vendemos chatbots: supervisamos y mejoramos el que ya tenés."
-      },
-      {
-        "q": "¿Necesito programar para empezar?",
-        "a": "No para WhatsApp, WATI o Respond.io: la conexión es plug-and-play. El SDK (Node y Python) es solo para integraciones custom."
-      },
-      {
-        "q": "¿Mis datos están seguros?",
-        "a": "Sí. Anonimizamos los datos sensibles (PII) antes de que el texto llegue a cualquier LLM, y cada query corre con aislamiento multi-tenant a nivel de base de datos."
-      },
-      {
-        "q": "¿Cuánto cuesta evaluar conversaciones?",
-        "a": "Centavos por conversación. Usamos Claude Haiku con caching, lo que hace viable analizar millones de chats sin que el costo se dispare."
-      },
-      {
-        "q": "¿En cuánto tiempo veo resultados?",
-        "a": "Las primeras evaluaciones aparecen al instante. Las mejoras se proponen a partir de cada auditoría y su impacto se mide comparando auditorías antes y después de cada cambio."
-      }
-    ]
+    "upload": {
+      "q": "¿Cómo cargo una conversación?",
+      "a": "En tu proyecto, abrí <strong>Conversaciones</strong>. Elegí <strong>Importar Instagram</strong> y seleccioná la carpeta <code>inbox</code> de tu exportación JSON. Para otros archivos, usá <strong>Subir CSV o TXT</strong>.",
+      "b": "Seleccioná el archivo y esperá a ver los chats en la lista. Después podés iniciar la auditoría."
+    },
+    "formats": {
+      "q": "¿Qué formatos puedo subir?",
+      "a": "<strong>CSV</strong> de hasta 50 MB, con una fila por mensaje y las columnas <code>conversation_id</code>, <code>role</code>, <code>content</code> y <code>timestamp</code>. Usá <code>user</code> para el cliente y <code>assistant</code> para el bot.",
+      "b": "<strong>TXT de WhatsApp</strong> de hasta 50 MB, un chat por archivo. Insyta toma al primer remitente como agente. Si empezó el cliente, usá CSV para identificar los roles."
+    },
+    "audit": {
+      "q": "¿Cómo audito y leo el reporte?",
+      "a": "En <strong>Auditorías → Nueva auditoría</strong>, seleccioná al menos un chat y un motor con clave. Pulsá <strong>Correr auditoría</strong>.",
+      "b": "Usá <strong>Ver avance</strong> y, al terminar, <strong>Ver reporte</strong>. Empezá por los mensajes que requieren tu intervención."
+    },
+    "recovery": {
+      "q": "¿Qué hago si falla la carga o la auditoría?",
+      "a": "Si falla la carga, leé el aviso. Revisá el tamaño, el formato y, en un CSV, los encabezados. Corregí el archivo y volvé a subirlo.",
+      "b": "Si la auditoría sigue <strong>En curso</strong>, consultá <strong>Ver avance</strong> antes de iniciar otra. Si figura <strong>Falló</strong>, abrí <strong>Ver error</strong>, corregí la causa y creá una nueva auditoría."
+    },
+    "providers": {
+      "q": "¿Cómo conecto canales y configuro la clave?",
+      "a": "Hoy importás archivos. La conexión directa con WhatsApp e Instagram sigue en estudio.",
+      "b": "En <strong>Perfil → Proveedores de IA</strong>, guardá la clave de Anthropic o DeepSeek de tu organización. Insyta la cifra. Elegí ese proveedor al auditar."
+    }
   },
   "cta": {
-    "title": "Dejá de volar a ciegas",
-    "subtitle": "Conectá tu agente y descubrí hoy dónde está fallando — y cuánto te está costando.",
-    "primary": "Empezar",
-    "secondary": "Ver cómo funciona"
+    "open": "Ingresar a Insyta",
+    "title": "¿Lo probamos con tus chats?"
   },
   "footer": {
     "tagline": "El supervisor de tus agentes de IA. Detecta dónde fallan, propone mejoras y mide el impacto.",
@@ -225,6 +257,6 @@
   "landing": {
     "title": "Insyta",
     "tagline": "La capa de mejora continua para agentes de IA.",
-    "subtitle": "Conecta tu agente, ve dónde falla, y deja que nuestra IA lo mejore automáticamente."
+    "subtitle": "Insyta compara los chats de tu bot con tus reglas y te muestra qué respuesta corregir."
   }
 }

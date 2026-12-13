@@ -1,0 +1,142 @@
+.help {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: clamp(28px, 5vw, 84px);
+  margin-block: clamp(64px, 8vw, 120px);
+}
+.help h2 {
+  font-size: clamp(34px, 4.2vw, 60px);
+  line-height: 1.02;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+.examples {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-top: 16px;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--lime);
+}
+.examples:hover {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.questions {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.questions .item {
+  --inset: clamp(18px, 2vw, 30px);
+  --gap: clamp(10px, 1.3vw, 18px);
+  border: 0;
+  border-radius: 24px;
+  background: var(--surface);
+}
+.item[data-state="open"] {
+  background: var(--lilac);
+  color: var(--ink);
+}
+.item .trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  padding: 22px var(--inset);
+  border-radius: 24px;
+  font-weight: 600;
+  font-size: clamp(17px, 1.5vw, 21px);
+  line-height: 1.25;
+  letter-spacing: -0.012em;
+  transition: color 0.18s;
+}
+.item .trigger:hover {
+  text-decoration: none;
+}
+.item[data-state="closed"] .trigger:hover {
+  color: var(--lime);
+}
+.trigger span:nth-child(2) {
+  flex: 1;
+}
+.trigger svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: inherit;
+}
+.icon svg {
+  stroke-width: 1.7;
+}
+.item[data-state="closed"] .icon {
+  color: var(--lilac);
+}
+.item .answer {
+  padding: 0 var(--inset) 24px calc(var(--inset) + var(--gap) + 22px);
+  font-size: clamp(16px, 1.22vw, 18px);
+  font-weight: 500;
+  line-height: 1.48;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.answer p + p {
+  margin-top: 10px;
+}
+.answer code {
+  font-size: 0.88em;
+}
+@media (max-width: 850px) {
+  .help {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+  .examples {
+    margin-top: 6px;
+  }
+  .item .answer {
+    padding-left: var(--inset);
+  }
+}
+@media (max-width: 480px) {
+  .icon {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .questions [role="region"] {
+    animation: none;
+  }
+  .item .trigger,
+  .trigger svg {
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .item,
+  .icon,
+  .examples svg {
+    transition:
+      transform 0.35s var(--ease-out),
+      background-color 0.26s,
+      color 0.18s;
+  }
+  .trigger:is(:hover, :focus-visible) .icon {
+    transform: scale(1.15) rotate(-6deg);
+  }
+  .examples:hover svg {
+    transform: translate(3px, -3px);
+  }
+  .answer p {
+    animation: read 0.28s var(--ease-out);
+  }
+  @keyframes read {
+    from {
+      opacity: 0.25;
+      transform: translateY(-5px);
+    }
+  }
+}

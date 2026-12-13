@@ -11,7 +11,7 @@ export default function AuthError({
   reset: () => void;
 }) {
   return (
-    <div className="relative z-10 w-full max-w-sm rounded-2xl border bg-card p-6 text-center shadow-xl">
+    <div className="relative z-10 w-full max-w-sm rounded-card border bg-card p-6 text-center shadow-xl">
       <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-score-critical/15">
         <AlertTriangle className="h-6 w-6 text-score-critical" />
       </div>

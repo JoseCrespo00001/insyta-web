@@ -1,93 +1,125 @@
 {
   "metadata": {
-    "title": "Insyta — The supervisor for your AI agents",
+    "title": "AI conversation audits · Insyta",
     "titleTemplate": "%s · Insyta",
-    "description": "Connect your agent, see where it fails, and let our AI improve it automatically."
+    "description": "Insyta checks your bot’s chats against your rules and shows you which reply to fix."
   },
   "nav": {
     "howItWorks": "How it works",
     "features": "Product",
     "integrations": "Integrations",
-    "dashboard": "Dashboard",
+    "dashboard": "Results",
     "problem": "Problem",
-    "faq": "FAQ",
+    "faq": "Help",
     "login": "Sign in",
-    "cta": "Demo",
+    "cta": "Sign up",
     "toggleTheme": "Toggle theme",
-    "openMenu": "Open menu"
+    "openMenu": "Open menu",
+    "examples": "View examples",
+    "proof": "The test",
+    "contact": "Contact",
+    "top": "Insyta · Back to top",
+    "return": "Payback"
   },
   "hero": {
-    "badge": "Continuous improvement for AI agents",
-    "title": "The supervisor your AI agent needs",
-    "subtitle": "Connect your WhatsApp and Instagram conversations and get an actionable dashboard: scores, trends, alerts and improvement proposals to see where your agent resolved the need and where it's costing you sales.",
-    "ctaPrimary": "Get started",
-    "ctaSecondary": "See how it works",
-    "trust": "No code · Connect in 5 minutes · WhatsApp, WATI, Respond.io and SDK",
-    "cardsHint": "Real conversations evaluated · click to open the case file",
-    "card": {
-      "label": "Evaluated conversation",
-      "id": "conv_8f3a · order tracking",
-      "score": "Score",
-      "resolution": "Resolution",
-      "resolutionValue": "Partial",
-      "satisfaction": "Satisfaction",
-      "satisfactionValue": "2 / 5",
-      "frustration": "Frustration",
-      "frustrationValue": "High",
-      "patternLabel": "Pattern detected",
-      "pattern": "Order tracking + frustration — score 31% below baseline",
-      "improvementLabel": "Proposed improvement",
-      "improvement": "Ask for the order number before escalating and give a concrete ETA.",
-      "delta": "+18 pts on re-audit"
+    "pageTitle": "AI conversation audits",
+    "badge": "AI chat audits",
+    "lineOne": "Spot the",
+    "lineTwo": "answers your",
+    "accent": "bot invents.",
+    "subtitle": "Insyta checks your bot’s chats against your rules and shows you which reply to fix.",
+    "ctaPrimary": "Start auditing",
+    "ctaSecondary": "How it works",
+    "replay": "Replay animation",
+    "sample": "Sample conversation",
+    "explore": "Explore chats",
+    "back": "Back to summary",
+    "reply": "90 days",
+    "rule": "30 days",
+    "alt": "The bot offers 90 days. The policy allows 30 days with tags attached. The supervisor sees the incorrect return window and a score of 28 out of 100.",
+    "labels": {
+      "chat": "Your bot",
+      "rule": "Your policy",
+      "review": "Check limit"
+    },
+    "zoom": "{layer} · {value} · View detail",
+    "details": {
+      "chat": "The bot promises 90 days to return a jacket.",
+      "rule": "The store allows 30 days with tags attached.",
+      "review": "The deadline is wrong. Check the message before a complaint."
     }
   },
   "problem": {
-    "eyebrow": "The problem",
-    "title": "Your agent works alone. Who's watching it?",
-    "subtitle": "SMBs selling on WhatsApp and Instagram have no visibility into the quality of what their bot replies. Every failed conversation is a lost sale — and nobody notices.",
-    "beforeTitle": "Today: an opaque channel",
-    "before": [
-      "No quality monitoring of the replies",
-      "You don't know which conversations the bot failed",
-      "Only aggregate reports: message counts and response times",
-      "The owner decides blind, without data",
-      "Hallucinations no one sees until the complaint arrives"
-    ],
-    "afterTitle": "With Insyta: a measurable channel",
-    "after": [
-      "Quality score per conversation, in real time",
-      "Early alerts on statistical deviations (SPC + drift)",
-      "Improvement recommendations that are validated, not hunches",
-      "The full cycle: detect → diagnose → improve → verify",
-      "Detects when the bot changes behavior (degradation, provider change)"
-    ]
+    "eyebrow": "A hallucination in one chat",
+    "title": "What should it have said?",
+    "question": "Can I return the jacket?",
+    "original": "Yes, you have 90 days, even without tags.",
+    "better": "Yes, within 30 days with tags attached.",
+    "before": "Bot reply",
+    "after": "Suggested reply",
+    "toggle": "Show correction",
+    "undo": "Show original",
+    "policy": "Store policy",
+    "deadline": "Return window",
+    "condition": "Tags",
+    "yes": "Required",
+    "wrong": "The bot invented a deadline and missed a condition.",
+    "right": "The suggestion follows both rules.",
+    "days": "30 days"
+  },
+  "proof": {
+    "title": "Does it work in practice?",
+    "now": "Why now?",
+    "why": "One outdated price can spread across hundreds of chats.",
+    "size": "USD 14.3 billion",
+    "scope": "Estimated global conversational AI market in 2025. Auditing is one segment.",
+    "test": "Controlled test with DeepSeek",
+    "method": "We audited 4 simulated chats. Insyta identified 2 unresolved requests and one open sales opportunity.",
+    "examples": "Explore the examples",
+    "us": "Why Insyta?",
+    "reason": "From score to message. Adjust the bot and compare the same chats against the same rules.",
+    "pilot": "Try it with my team"
+  },
+  "savings": {
+    "title": "When does it pay off?",
+    "example": "Model one month",
+    "reset": "Reset example",
+    "hours": "Review hours saved",
+    "rate": "Team cost per hour",
+    "cost": "Total audit cost",
+    "net": "Estimated monthly net value",
+    "loss": "Uncovered monthly cost",
+    "formula": "{gross} in time recovered less {cost} in audit costs.",
+    "threshold": "To cover costs, save {hours, plural, one {# full hour} other {# full hours}} of review per month.",
+    "free": "With no audit costs, all recovered time counts.",
+    "zero": "Set an hourly cost to estimate the break-even point.",
+    "note": "USD simulation. Include service and model costs. Time savings do not guarantee cash savings."
   },
   "howItWorks": {
-    "eyebrow": "How it works",
-    "title": "A closed loop that improves your agent every week",
-    "subtitle": "It's not analytics or passive observability. It's the full cycle that supervises, corrects and verifies your agent: detect → diagnose → improve → verify.",
+    "title": "How it works",
     "steps": [
       {
-        "step": "01",
-        "title": "Connect your agent",
-        "description": "WhatsApp, WATI, Respond.io or our SDK. Without touching your bot, in minutes."
+        "title": "Select a chat",
+        "description": "After importing the CSV, select Lucía’s chat and choose “Audit (1)”."
       },
       {
-        "step": "02",
-        "title": "We diagnose every conversation",
-        "description": "An LLM-as-judge scores resolution, satisfaction, tone and frustration from 0 to 100, and we watch deviations with statistical process control."
+        "title": "Start the audit",
+        "description": "Select “Run audit (1)”. Insyta checks the bot’s promise of 90 days without tags against store policy."
       },
       {
-        "step": "03",
-        "title": "We detect patterns and drift",
-        "description": "We cluster the bad conversations by topic and dimension, and alert when the agent starts to degrade."
-      },
-      {
-        "step": "04",
-        "title": "We improve and verify",
-        "description": "We propose prompt changes, validate them with semantic regression testing and measure the impact by comparing audits before and after each improvement."
+        "title": "Review the finding",
+        "description": "Open “View report”. The high-risk chat scored 28/100. The store allows 30 days with tags attached."
       }
-    ]
+    ],
+    "play": "Play walkthrough",
+    "pause": "Pause walkthrough",
+    "restart": "Replay walkthrough",
+    "video": "Sample audit of Lucía’s chat, in Spanish without audio",
+    "error": "The video could not load. Retry the download or follow the three written steps.",
+    "blocked": "The browser could not start playback. Press the play button again.",
+    "retry": "Retry playback",
+    "seek": "Video position",
+    "position": "{time} of {duration}"
   },
   "features": {
     "eyebrow": "Product",
@@ -132,10 +164,10 @@
     ]
   },
   "dashboardPreview": {
-    "eyebrow": "The panel",
-    "title": "An actionable dashboard, not another metrics panel",
-    "subtitle": "Everything that happened across your WhatsApp and Instagram chats, in one place: what the agent resolved, what slipped through and what to change to sell more.",
-    "windowUrl": "app.insyta.com/dashboard",
+    "eyebrow": "Results",
+    "title": "Which chats to review first",
+    "subtitle": "The score guides you. The message and context help you decide what to change.",
+    "windowUrl": "Sample audit · Online store",
     "kpis": [
       { "label": "Conversations", "value": "1,284", "sub": "+128 this week" },
       { "label": "Average score", "value": "76", "delta": 6 },
@@ -184,36 +216,36 @@
     "improvementDelta": "+18 pts on re-audit"
   },
   "faq": {
-    "eyebrow": "FAQ",
     "title": "Frequently asked questions",
-    "items": [
-      {
-        "q": "Does Insyta replace my chatbot?",
-        "a": "No. Insyta is the improvement layer that lives on top of your current bot. We don't sell chatbots: we supervise and improve the one you already have."
-      },
-      {
-        "q": "Do I need to code to start?",
-        "a": "Not for WhatsApp, WATI or Respond.io: the connection is plug-and-play. The SDK (Node and Python) is only for custom integrations."
-      },
-      {
-        "q": "Is my data secure?",
-        "a": "Yes. We anonymize sensitive data (PII) before any text reaches an LLM, and every query runs with multi-tenant isolation at the database level."
-      },
-      {
-        "q": "How much does it cost to evaluate conversations?",
-        "a": "Cents per conversation. We use Claude Haiku with caching, which makes it viable to analyze millions of chats without the cost blowing up."
-      },
-      {
-        "q": "How soon do I see results?",
-        "a": "The first evaluations show up instantly. Improvements are proposed from each audit and their impact is measured by comparing audits before and after each change."
-      }
-    ]
+    "upload": {
+      "q": "How do I upload a conversation?",
+      "a": "Open <strong>Conversations</strong> in your project. Choose <strong>Import Instagram</strong> and select the <code>inbox</code> folder from your JSON export. For other files, choose <strong>Upload CSV or TXT</strong>.",
+      "b": "Wait for processing to finish and check that the chat appears in the list. You start the audit separately."
+    },
+    "formats": {
+      "q": "Which files can I upload?",
+      "a": "<strong>CSV</strong> files up to 50 MB with one row per message and the columns <code>conversation_id</code>, <code>role</code>, <code>content</code> and <code>timestamp</code>. Use <code>user</code> for the customer and <code>assistant</code> for the bot.",
+      "b": "<strong>WhatsApp TXT exports</strong> up to 50 MB, one chat per file. Insyta treats the first sender as the agent. If the customer wrote first, use CSV to specify the roles."
+    },
+    "audit": {
+      "q": "How do I audit and view the report?",
+      "a": "In <strong>Audits</strong>, select <strong>New audit</strong>. Choose one or more chats and a provider with a configured key, then select <strong>Run audit</strong>.",
+      "b": "Select <strong>View progress</strong> to track the audit. When it finishes, open <strong>View report</strong>. Start with any conversations flagged for your attention and review the highlighted messages."
+    },
+    "recovery": {
+      "q": "What if the upload or audit fails?",
+      "a": "If the upload fails, read the message. Check the file size, format and CSV headers. Correct the file and upload it again.",
+      "b": "If the audit is <strong>In progress</strong>, select <strong>View progress</strong> before starting another one. If it says <strong>Failed</strong>, select <strong>View error</strong>, address the cause and start a new audit."
+    },
+    "providers": {
+      "q": "How do I connect channels and set up my key?",
+      "a": "You currently import chats by file. Direct WhatsApp and Instagram integrations are still under consideration.",
+      "b": "In <strong>Profile → AI providers</strong>, save your organization’s Anthropic or DeepSeek API key. Insyta stores it in encrypted form. Choose the same provider to evaluate your selected chats."
+    }
   },
   "cta": {
-    "title": "Stop flying blind",
-    "subtitle": "Connect your agent and find out today where it's failing — and how much it's costing you.",
-    "primary": "Get started",
-    "secondary": "See how it works"
+    "open": "Sign in to Insyta",
+    "title": "Ready to test your chats?"
   },
   "footer": {
     "tagline": "The supervisor for your AI agents. It finds where they fail, proposes improvements and measures the impact.",
@@ -225,6 +257,6 @@
   "landing": {
     "title": "Insyta",
     "tagline": "The continuous-improvement layer for AI agents.",
-    "subtitle": "Connect your agent, see where it fails, and let our AI improve it automatically."
+    "subtitle": "Insyta checks your bot’s chats against your rules and shows you which reply to fix."
   }
 }

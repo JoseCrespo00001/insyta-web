@@ -44,7 +44,7 @@ export function DashboardPreview() {
   const rows = t.raw("rows") as Row[];
 
   return (
-    <section id="dashboard" className="py-24">
+    <section id="dashboard" tabIndex={-1} className="py-24">
       <div className="container">
         <Reveal className="mx-auto max-w-2xl text-center">
           <p className="text-sm font-semibold uppercase tracking-wider text-primary">
@@ -60,7 +60,7 @@ export function DashboardPreview() {
 
         {/* Marco tipo app: ventana con barra superior + contenido del dashboard */}
         <Reveal delay={0.1} className="mt-14">
-          <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xl">
+          <div className="overflow-hidden rounded-card border border-border bg-card shadow-xl">
             {/* Barra de ventana */}
             <div className="flex items-center gap-2 border-b border-border bg-muted/40 px-4 py-3">
               <span className="size-3 rounded-full bg-score-critical/70" />

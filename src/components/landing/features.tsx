@@ -42,7 +42,7 @@ export function Features() {
             const Icon = ICONS[i] ?? Gauge;
             return (
               <Reveal key={f.title} delay={(i % 3) * 0.08}>
-                <div className="h-full rounded-2xl border border-border bg-card p-6 transition-colors hover:border-primary/40">
+                <div className="h-full rounded-card border border-border bg-card p-6 transition-colors hover:border-primary/40">
                   <div className="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
                     <Icon className="size-5" />
                   </div>

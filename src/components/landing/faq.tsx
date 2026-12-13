@@ -1,5 +1,14 @@
 "use client";
 
+import type { ReactNode } from "react";
+import {
+  ArrowUpRight,
+  CircleAlert,
+  ClipboardCheck,
+  FileText,
+  KeyRound,
+  Upload,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import {
@@ -8,38 +17,56 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
+import { Reveal } from "./reveal";
+import home from "./home.module.css";
+import styles from "./faq.module.css";
 
-type Item = { q: string; a: string };
+const questions = [
+  ["upload", Upload],
+  ["formats", FileText],
+  ["audit", ClipboardCheck],
+  ["recovery", CircleAlert],
+  ["providers", KeyRound],
+] as const;
+
+const format = {
+  strong: (text: ReactNode) => <strong>{text}</strong>,
+  code: (text: ReactNode) => <code>{text}</code>,
+};
 
 export function Faq() {
   const t = useTranslations("faq");
-  const items = t.raw("items") as Item[];
+  const nav = useTranslations("nav");
 
   return (
-    <section id="faq" className="py-24">
-      <div className="container max-w-3xl">
-        <div className="text-center">
-          <p className="text-sm font-semibold uppercase tracking-wider text-primary">
-            {t("eyebrow")}
-          </p>
-          <h2 className="mt-3 text-balance text-3xl font-bold tracking-tight md:text-4xl">
-            {t("title")}
-          </h2>
-        </div>
-
-        <Accordion type="single" collapsible className="mt-12 w-full">
-          {items.map((item, i) => (
-            <AccordionItem key={i} value={`item-${i}`}>
-              <AccordionTrigger className="text-left text-base font-semibold">
-                {item.q}
-              </AccordionTrigger>
-              <AccordionContent className="text-base text-muted-foreground">
-                {item.a}
-              </AccordionContent>
-            </AccordionItem>
-          ))}
-        </Accordion>
-      </div>
+    <section
+      id="faq"
+      aria-labelledby="faq-heading"
+      tabIndex={-1}
+      className={`${home.wrap} ${styles.help}`}
+    >
+      <Reveal>
+        <h2 id="faq-heading">{t("title")}</h2>
+        <a href="#ejemplos" className={styles.examples}>
+          {nav("examples")} <ArrowUpRight size={20} aria-hidden />
+        </a>
+      </Reveal>
+      <Accordion type="single" collapsible className={styles.questions}>
+        {questions.map(([id, Icon]) => (
+          <AccordionItem key={id} value={id} className={styles.item}>
+            <AccordionTrigger className={styles.trigger}>
+              <span className={styles.icon} aria-hidden>
+                <Icon />
+              </span>
+              <span>{t(`${id}.q`)}</span>
+            </AccordionTrigger>
+            <AccordionContent className={styles.answer}>
+              <p>{t.rich(`${id}.a`, format)}</p>
+              <p>{t.rich(`${id}.b`, format)}</p>
+            </AccordionContent>
+          </AccordionItem>
+        ))}
+      </Accordion>
     </section>
   );
 }

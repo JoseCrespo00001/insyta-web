@@ -1,0 +1,309 @@
+.examples {
+  --sheet: var(--paper, #f6f7f1);
+  --text: var(--ink, #18211b);
+  --muted-ink: var(--sage, #4c5b50);
+  --accent-lime: var(--lime, #dfff78);
+  --accent-lilac: var(--lilac, #d9d6ff);
+  container-type: inline-size;
+  width: 100%;
+  color: var(--text);
+  text-align: left;
+  font-weight: 500;
+  line-height: 1.38;
+}
+.chat,
+.finding,
+.score {
+  border-radius: var(--radius-card);
+  padding: clamp(16px, 4.5cqi, 26px);
+}
+.chat {
+  background: var(--sheet);
+}
+.chat .avatar {
+  width: 44px;
+  height: 44px;
+}
+.chat .initials {
+  background: var(--accent-lilac);
+  font-weight: 750;
+  font-size: 16px;
+}
+.meta,
+.index {
+  color: var(--muted-ink);
+  font-weight: 600;
+  font-size: 13px;
+}
+.meta {
+  display: flex;
+  align-items: center;
+  margin-top: 3px;
+  gap: 4px;
+}
+.index {
+  margin-right: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.chat .step {
+  background: transparent;
+  width: 44px;
+  height: 44px;
+  border: 1px solid rgb(24 33 27 / 22%);
+  border-radius: 50%;
+}
+.chat .step svg {
+  width: 19px;
+  height: 19px;
+}
+.chat .step:hover,
+.chat .step:active {
+  background: var(--text);
+  color: var(--sheet);
+}
+.chat .step:focus-visible,
+.finding:focus-visible {
+  outline: 3px solid var(--text);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+.messages {
+  display: grid;
+  align-content: center;
+  gap: 14px;
+  border-top: 1px solid rgb(24 33 27 / 13%);
+  margin-top: 18px;
+  padding-top: 20px;
+  min-height: 192px;
+  font-size: clamp(15px, 3cqi, 16.5px);
+}
+.question,
+.reply p {
+  padding: 13px 17px;
+  border-radius: 19px;
+  text-wrap: pretty;
+}
+.question {
+  background: color-mix(in srgb, var(--sheet) 91%, var(--text));
+  border-bottom-left-radius: 5px;
+  max-width: 72%;
+}
+.reply {
+  display: flex;
+  align-items: flex-end;
+  justify-self: end;
+  max-width: 86%;
+  gap: 9px;
+}
+.reply p {
+  background: var(--text);
+  color: var(--sheet);
+  border-bottom-right-radius: 5px;
+}
+.reply mark {
+  padding: 0 4px;
+  background: var(--accent-lime);
+  color: var(--text);
+  border-radius: 5px;
+  white-space: nowrap;
+  font-weight: 750;
+}
+.bot {
+  display: grid;
+  place-items: center;
+  flex: 0 0 39px;
+  height: 39px;
+  border-radius: 50%;
+  background: var(--accent-lime);
+}
+.analysis {
+  display: grid;
+  grid-template-columns: minmax(0, 36fr) minmax(0, 64fr);
+  margin-top: 12px;
+  gap: 12px;
+}
+.score {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  align-content: center;
+  text-align: center;
+  padding: 16px 8px;
+  font-weight: 650;
+  font-size: 15px;
+  background: var(--accent-lime);
+}
+.dial {
+  width: min(100%, 135px);
+  position: relative;
+  margin-top: 10px;
+}
+.dial svg {
+  width: 100%;
+}
+.dial strong,
+.dial small {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  line-height: 1;
+}
+.dial strong {
+  top: 58%;
+  font-weight: 600;
+  letter-spacing: -0.045em;
+  font-size: clamp(30px, 9cqi, 48px);
+}
+.dial small {
+  top: 91%;
+  font-size: 14px;
+}
+.finding {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  text-align: left;
+  background: var(--accent-lilac);
+  font-size: 16px;
+  padding: clamp(16px, 4cqi, 23px);
+}
+.finding:focus-visible {
+  outline-color: var(--sheet);
+}
+.finding svg {
+  flex: none;
+}
+.finding strong {
+  font-size: clamp(18px, 4cqi, 21px);
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+}
+.action {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: auto;
+  padding-top: 8px;
+  font-size: 15px;
+  font-weight: 750;
+}
+.finding:hover .action,
+.finding:focus-visible .action {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@container (max-width: 435px) {
+  .index {
+    display: none;
+  }
+  .meta {
+    font-size: 12px;
+  }
+  .question {
+    max-width: 90%;
+  }
+  .reply {
+    max-width: 97%;
+  }
+  .question,
+  .reply p {
+    padding: 11px 13px;
+  }
+  .bot {
+    flex-basis: 32px;
+    height: 32px;
+  }
+  .analysis {
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .score {
+    font-size: 14px;
+    text-wrap: balance;
+  }
+  .finding {
+    font-size: 14px;
+  }
+  .finding strong {
+    font-size: 17px;
+  }
+  .finding > span:first-child svg {
+    display: none;
+  }
+}
+@container (max-width: 337px) {
+  .chat .avatar {
+    display: none;
+  }
+  .dial small {
+    font-size: 12px;
+  }
+}
+
+@keyframes deal {
+  from {
+    opacity: 0.2;
+    transform: perspective(850px) translateY(30px) rotateX(-13deg) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes speak {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+@keyframes sweep {
+  from {
+    clip-path: inset(100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .chat,
+  .score,
+  .finding {
+    animation: deal 0.62s cubic-bezier(0.18, 0.8, 0.26, 1) backwards;
+  }
+  .score {
+    animation-delay: 0.1s;
+  }
+  .finding {
+    animation-delay: 0.19s;
+    transition:
+      translate 0.24s,
+      box-shadow 0.24s;
+  }
+  .question,
+  .reply,
+  .explanation {
+    animation: speak 0.36s ease-out backwards;
+  }
+  .reply {
+    animation-delay: 0.14s;
+    transform-origin: bottom right;
+  }
+  .dial svg {
+    animation: sweep 0.72s ease-out 0.12s backwards;
+  }
+  .action svg {
+    transition: transform 0.22s;
+  }
+  .finding:hover .action svg {
+    transform: translate(4px, 3px);
+  }
+  .finding:hover {
+    translate: 0 -4px;
+    box-shadow: 0 8px 0 #9792c7;
+  }
+  .finding:active {
+    translate: 0 1px;
+    box-shadow: none;
+  }
+}

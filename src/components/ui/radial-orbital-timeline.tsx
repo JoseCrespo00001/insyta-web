@@ -170,7 +170,7 @@ export default function RadialOrbitalTimeline({
                 {isActive && (
                   <div
                     className={cn(
-                      "absolute left-1/2 z-[300] w-60 -translate-x-1/2 rounded-2xl border border-border bg-card/95 p-4 text-center shadow-xl backdrop-blur",
+                      "absolute left-1/2 z-[300] w-60 -translate-x-1/2 rounded-card border border-border bg-card/95 p-4 text-center shadow-xl backdrop-blur",
                       below ? "top-[4.25rem]" : "bottom-[4.25rem]",
                     )}
                   >

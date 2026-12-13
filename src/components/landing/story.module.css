@@ -1,0 +1,336 @@
+.problem,
+.proof,
+.calculator {
+  --space: clamp(24px, 3vw, 44px);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.problem h3,
+.proof h3,
+.calculator h3 {
+  font-size: clamp(24px, 2.1vw, 34px);
+  line-height: 1.1;
+  font-weight: 650;
+  letter-spacing: -0.026em;
+  text-wrap: balance;
+}
+.problem p,
+.proof p,
+.calculator p {
+  font-size: clamp(16px, 1.32vw, 19px);
+  line-height: 1.45;
+  text-wrap: pretty;
+  font-weight: 500;
+}
+.problem p,
+.proof p,
+.calculator p {
+  margin-top: 14px;
+  opacity: 0.88;
+}
+.problem > div {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space);
+  border-radius: var(--radius-card);
+  gap: 22px;
+}
+.exchange {
+  background: var(--paper);
+  color: var(--ink);
+}
+.problem .question {
+  align-self: flex-end;
+  background: #18211b10;
+  padding: 14px 20px;
+  border-radius: 23px 23px 4px 23px;
+  margin-top: 5px;
+}
+.reply {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.reply > svg {
+  background: var(--lime);
+  padding: 10px;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 50%;
+}
+.reply div {
+  background: var(--ink);
+  color: var(--paper);
+  padding: 16px 20px;
+  border-radius: 23px 23px 23px 5px;
+}
+.reply strong {
+  color: var(--lime);
+  font-size: 14px;
+}
+.reply p {
+  margin-top: 5px;
+  opacity: 1;
+}
+.exchange button {
+  align-self: flex-start;
+  margin-top: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 48px;
+  background: var(--ink);
+  color: var(--paper);
+  border-radius: 99px;
+  padding: 10px 20px;
+  font-weight: 650;
+}
+.exchange button:focus-visible {
+  outline-color: var(--ink);
+}
+.exchange button:hover {
+  background: var(--lime);
+  color: var(--ink);
+}
+.policy {
+  background: var(--lilac);
+  color: var(--ink);
+}
+.policy[data-fixed="true"] {
+  background: var(--lime);
+}
+.policy dl {
+  display: grid;
+  gap: 16px;
+  margin-block: auto;
+}
+.policy dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid #18211b38;
+  padding-bottom: 20px;
+  flex-wrap: wrap;
+}
+.policy dt {
+  font-size: clamp(16px, 1.5vw, 22px);
+  font-weight: 550;
+}
+.policy dd {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: clamp(22px, 2.5vw, 40px);
+  letter-spacing: -0.04em;
+  font-weight: 650;
+}
+.policy dd svg {
+  width: 1.15em;
+  height: 1.15em;
+  border-radius: 50%;
+  padding: 0.2em;
+  background: var(--ink);
+  color: var(--paper);
+}
+.policy p {
+  font-weight: 600;
+  margin: 0;
+  min-height: 2.9em;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .policy,
+  .exchange button {
+    transition: background 0.46s;
+  }
+  .reply div,
+  .policy dd svg {
+    animation: swap 0.44s var(--ease-out);
+  }
+  @keyframes swap {
+    from {
+      opacity: 0;
+      transform: translateY(9px) scale(0.95);
+    }
+  }
+}
+.proof > div,
+.calculator > div {
+  padding: var(--space);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.proof {
+  grid-template-columns: 0.96fr 1.04fr;
+}
+.proof > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.proof h3 {
+  margin-top: 18px;
+}
+.proof > div > svg {
+  color: var(--lime);
+  width: 32px;
+  height: 32px;
+}
+.proof .market {
+  grid-row: span 2;
+  background: var(--lilac);
+  color: var(--ink);
+}
+.market h3 {
+  margin: 0;
+}
+.market strong,
+.balance strong {
+  font-weight: 620;
+  letter-spacing: -0.04em;
+  font-size: clamp(38px, 4.4vw, 66px);
+  line-height: 1.06;
+  font-variant-numeric: tabular-nums;
+}
+.market strong {
+  margin-top: auto;
+  padding-top: 60px;
+  text-wrap: balance;
+}
+.proof a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin: 18px 0 -8px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.proof a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.proof .market a:focus-visible {
+  outline-color: var(--ink);
+}
+.inputs button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  flex: none;
+}
+.inputs button:hover {
+  color: var(--lime);
+}
+.inputs label {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr auto;
+  gap: 4px 10px;
+  font-size: 17px;
+  font-weight: 550;
+  margin-top: 22px;
+}
+.inputs strong {
+  font-variant-numeric: tabular-nums;
+  color: var(--lime);
+}
+.inputs input {
+  grid-column: 1/-1;
+  width: 100%;
+  height: 40px;
+  cursor: pointer;
+  accent-color: var(--lime);
+}
+.inputs input:focus-visible {
+  outline: 2px solid var(--lilac);
+  outline-offset: 2px;
+}
+.calculator .balance {
+  background: var(--lime);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+}
+.balance strong {
+  margin-top: auto;
+  padding-top: 36px;
+}
+.balance div {
+  font-size: 18px;
+  font-weight: 650;
+  margin-top: 32px;
+  padding-top: 22px;
+  border-top: 1px solid #18211b47;
+}
+.note {
+  color: #c3cdc4;
+  margin: 18px auto 0;
+  line-height: 1.5;
+  font-size: 15px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .proof > div {
+    transition: translate 0.32s;
+  }
+  .proof > div:hover {
+    translate: 0 -5px;
+  }
+}
+@media (max-width: 800px) {
+  .problem,
+  .proof,
+  .calculator {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .proof .market {
+    grid-row: auto;
+  }
+  .market strong {
+    padding-top: 36px;
+  }
+  .inputs label {
+    font-size: 16px;
+  }
+}
+
+.balance .meter {
+  padding: 0;
+  margin: 22px 0 0;
+  display: flex;
+  height: 12px;
+  gap: 5px;
+  border: 0;
+}
+.meter span {
+  display: block;
+  border-radius: 10px;
+  background: var(--ink);
+  min-width: 0;
+}
+.meter span:last-child {
+  background: var(--ink);
+  opacity: 0.24;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .meter span {
+    transition: flex-grow 0.33s var(--ease-out);
+  }
+  .inputs button svg,
+  .proof a svg {
+    transition: transform 0.28s var(--ease-out);
+  }
+  .inputs button:hover svg {
+    transform: rotate(-65deg);
+  }
+  .proof a:hover svg {
+    transform: translate(3px, -3px);
+  }
+}

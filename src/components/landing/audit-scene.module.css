@@ -1,0 +1,293 @@
+.scene {
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
+}
+.stage {
+  position: relative;
+  aspect-ratio: 600/490;
+}
+.stage::before,
+.stage::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+  inset: -15% -4% -12% -14%;
+  mask-image: radial-gradient(ellipse, #000 24%, transparent 70%);
+}
+.stage::before {
+  background:
+    radial-gradient(
+      ellipse at 29% 32%,
+      color-mix(in srgb, var(--lime) 22%, transparent),
+      transparent 52%
+    ),
+    radial-gradient(
+      ellipse at 49% 62%,
+      color-mix(in srgb, var(--lilac) 18%, transparent),
+      transparent 58%
+    );
+}
+.stage::after {
+  background: radial-gradient(var(--line) 1px, transparent 1.2px) center/18px
+    18px;
+}
+.art {
+  display: block;
+  width: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.piece {
+  scale: 0.91;
+  transform-origin: 207px 246px;
+  filter: drop-shadow(0 17px 12px rgba(0, 0, 0, 0.3));
+}
+.panel {
+  position: absolute;
+  right: 1%;
+  width: 36%;
+  top: 8.8%;
+  min-height: 19.8%;
+  display: grid;
+  align-content: center;
+  text-align: left;
+  background: var(--paper);
+  color: var(--ink);
+  line-height: 1.16;
+  border-radius: 4cqw;
+  padding: 2.4cqw 5.2cqw 2.4cqw 3.1cqw;
+  box-shadow:
+    inset 0 0 0 1px #ffffff87,
+    0 10px 26px #0003;
+}
+.panel span {
+  font-size: clamp(12px, 2.75cqw, 17px);
+  font-weight: 580;
+}
+.panel strong {
+  font-size: clamp(17px, 4.35cqw, 27px);
+  font-weight: 710;
+  letter-spacing: -0.035em;
+  margin-top: 0.7cqw;
+}
+.panel svg {
+  position: absolute;
+  right: 2cqw;
+  top: 2.3cqw;
+  width: 3.4cqw;
+  height: 3.4cqw;
+}
+.panel[data-panel="rule"] {
+  top: 40%;
+  right: 0;
+  background: var(--lilac);
+}
+.panel[data-panel="review"] {
+  top: 69.7%;
+  background: var(--lime);
+}
+.panel[aria-pressed="true"] {
+  outline: 2px solid var(--paper);
+  outline-offset: 4px;
+}
+.scene .panel:focus-visible {
+  outline: 3px solid var(--lilac);
+  outline-offset: 5px;
+}
+.stage[data-zoom] .piece {
+  opacity: 0;
+  scale: 0.84;
+}
+.stage[data-zoom="chat"] [data-layer="chat"],
+.stage[data-zoom="rule"] [data-layer="rule"],
+.stage[data-zoom="review"] [data-layer="review"] {
+  opacity: 1;
+  scale: 1.11;
+}
+.stage[data-zoom="chat"] [data-layer="chat"] {
+  translate: -36px 106px;
+  scale: 1.26;
+}
+.stage[data-zoom="rule"] [data-layer="rule"] {
+  translate: -36px -53px;
+}
+.stage[data-zoom="review"] [data-layer="review"] {
+  translate: -34px -198px;
+  scale: 0.96;
+}
+.stage[data-zoom] .art > g:first-of-type {
+  opacity: 0.2;
+}
+.detail {
+  position: absolute;
+  left: 0;
+  bottom: 5%;
+  width: 58%;
+  text-align: center;
+  text-wrap: balance;
+  font-weight: 600;
+  font-size: clamp(14px, 3.7cqw, 23px);
+  line-height: 1.2;
+  padding: 1.6cqw 1cqw;
+  border-radius: 3cqw;
+  background: var(--forest);
+}
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-size: 15px;
+  margin-top: 15px;
+}
+.controls span {
+  color: var(--lilac);
+}
+.controls :is(button, a),
+.back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  min-height: 44px;
+  min-width: 44px;
+  font-weight: 650;
+  background: var(--surface);
+}
+.controls a,
+.back {
+  padding-inline: 16px;
+}
+.back {
+  display: flex;
+  margin: 16px auto 0;
+}
+.controls :is(a, button):hover,
+.back:hover {
+  background: var(--lilac);
+  color: var(--ink);
+}
+@container (max-width:440px) {
+  .controls {
+    font-size: 14px;
+    margin-top: 8px;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .controls a {
+    padding-inline: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .controls button {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .piece {
+    transition:
+      scale 0.62s var(--ease-out),
+      translate 0.62s var(--ease-out),
+      opacity 0.3s;
+  }
+  .stage:not([data-zoom]) .piece {
+    animation: assemble 1.15s var(--ease-out) backwards;
+  }
+  .piece[data-layer="chat"] {
+    --offset: 115px;
+  }
+  .piece[data-layer="rule"] {
+    --offset: 0px;
+  }
+  .piece[data-layer="review"] {
+    --offset: -115px;
+  }
+  .art .trace {
+    stroke-dasharray: 1;
+    animation: connect 2.4s 0.15s ease both;
+  }
+  .panel {
+    transition:
+      translate 0.32s var(--ease-out),
+      scale 0.34s var(--ease-out);
+  }
+  .panel[aria-pressed="true"] {
+    scale: 1.035;
+  }
+  .panel:hover {
+    translate: -1.3cqw 0;
+  }
+  .panel:active {
+    scale: 0.97;
+  }
+  .detail {
+    animation: appear 0.4s var(--ease-out) both;
+  }
+  .controls svg {
+    transition: transform 0.28s var(--ease-out);
+  }
+  .controls button:hover svg {
+    transform: rotate(-75deg);
+  }
+  .controls a:hover svg {
+    transform: translate(2px, -2px);
+  }
+}
+@keyframes assemble {
+  from {
+    transform: translateY(var(--offset)) scale(0.78) rotate(-8deg);
+  }
+  70% {
+    transform: translateY(calc(var(--offset) * -0.09)) scale(1.02);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes connect {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* El rótulo y la pieza comparten el mismo botón y un único paso de teclado. */
+.stage:not([data-zoom]) .panel::before {
+  content: "";
+  position: absolute;
+  width: 142%;
+  height: 120%;
+  right: 109%;
+  top: 0;
+  border-radius: 35%;
+}
+.stage:not([data-zoom]) .panel:first-of-type::before {
+  top: 18%;
+}
+.stage:not([data-zoom]) .panel:last-of-type::before {
+  top: -8%;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .stage:not([data-zoom]):has([data-panel="chat"]:hover) [data-layer="chat"],
+  .stage:not([data-zoom]):has([data-panel="rule"]:hover) [data-layer="rule"],
+  .stage:not([data-zoom]):has([data-panel="review"]:hover)
+    [data-layer="review"] {
+    scale: 0.96;
+  }
+}

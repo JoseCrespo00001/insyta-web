@@ -1,77 +1,141 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { motion, useReducedMotion, useSpring } from "framer-motion";
 import Link from "next/link";
-import { motion } from "framer-motion";
-import { ArrowRight } from "lucide-react";
+import { ArrowUpRight, CirclePlay, AudioLines, ArrowLeft } from "lucide-react";
 import { useTranslations } from "next-intl";
-
 import { Button } from "@/components/ui/button";
-import { ConversationCards } from "@/components/landing/conversation-cards";
-import { ConversationExpediente } from "@/components/landing/conversation-expediente";
+import { ConversationCards } from "./conversation-cards";
+import { ConversationExpediente } from "./conversation-expediente";
 import type { Conversation } from "@/lib/landing/conversations";
+import { AuditScene } from "./audit-scene";
+import scene from "./audit-scene.module.css";
+import styles from "./home.module.css";
 
 export function Hero() {
   const t = useTranslations("hero");
   const [selected, setSelected] = useState<Conversation | null>(null);
+  const report = useRef<HTMLDivElement>(null);
+  const examples = useRef<HTMLDivElement>(null);
+
+  const [showChats, setShowChats] = useState(false);
+
+  useEffect(() => {
+    function syncExamples() {
+      const open = window.location.hash === "#ejemplos";
+      setShowChats(open);
+      if (!open) setSelected(null);
+    }
+    syncExamples();
+    window.addEventListener("hashchange", syncExamples);
+    return () => window.removeEventListener("hashchange", syncExamples);
+  }, []);
+
+  const reduce = useReducedMotion();
+  const rotateX = useSpring(0, { stiffness: 190, damping: 24 });
+  const rotateY = useSpring(0, { stiffness: 190, damping: 24 });
 
   return (
-    <section className="relative isolate overflow-hidden">
-      <div className="container py-24 md:py-32">
-        <div className="grid items-center gap-12 lg:grid-cols-2 lg:items-end lg:gap-8">
-          <motion.div
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, ease: "easeOut" }}
-            className="flex flex-col items-start gap-6"
-          >
-            <span className="inline-flex items-center gap-2 rounded-full border border-border bg-card/60 px-3 py-1 text-xs font-medium text-muted-foreground backdrop-blur">
-              <span className="size-1.5 rounded-full bg-primary" />
-              {t("badge")}
-            </span>
-
-            <h1 className="text-balance text-4xl font-bold leading-[1.05] tracking-tight md:text-6xl">
-              {t("title")}
-            </h1>
-
-            <p className="max-w-xl text-balance text-lg text-muted-foreground md:text-xl">
-              {t("subtitle")}
-            </p>
-
-            <div className="flex flex-col gap-3 sm:flex-row">
-              <Button asChild size="lg" variant="glow">
-                <Link href="/login">
-                  {t("ctaPrimary")}
-                  <ArrowRight className="size-4" />
-                </Link>
-              </Button>
-              <Button asChild size="lg" variant="outline">
-                <a href="#como-funciona">{t("ctaSecondary")}</a>
-              </Button>
-            </div>
-
-            <p className="text-sm text-muted-foreground">{t("trust")}</p>
-          </motion.div>
-
-          <motion.div
-            initial={{ opacity: 0, y: 32, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ duration: 0.7, ease: "easeOut", delay: 0.15 }}
-            className="flex flex-col items-center gap-4"
-          >
-            <ConversationCards
-              onSelect={setSelected}
-              selectedId={selected?.id}
-            />
-            <p className="text-center text-xs text-muted-foreground">
-              {t("cardsHint")}
-            </p>
-          </motion.div>
+    <section className={styles.wrap} aria-labelledby="hero-title">
+      <div className={styles.hero}>
+        <div className={styles.intro}>
+          <p className={styles.label}>
+            <AudioLines aria-hidden size={23} />
+            {t("badge")}
+          </p>
+          <h1 id="hero-title">
+            {t("lineOne")}
+            <br />
+            {t("lineTwo")}
+            <br />
+            <span>{t("accent")}</span>
+          </h1>
+          <p className={styles.description}>{t("subtitle")}</p>
+          <div className={styles.actions}>
+            <Button asChild size="pill" className={styles.primary}>
+              <Link href="/register">
+                {t("ctaPrimary")}
+                <ArrowUpRight aria-hidden />
+              </Link>
+            </Button>
+            <Button
+              asChild
+              size="pill"
+              variant="outline"
+              className={styles.secondary}
+            >
+              <a href="#como-funciona">
+                <CirclePlay aria-hidden />
+                {t("ctaSecondary")}
+              </a>
+            </Button>
+          </div>
         </div>
-
+        <div
+          id="ejemplos"
+          className={styles.demo}
+          ref={examples}
+          tabIndex={-1}
+          onPointerMove={(event) => {
+            if (!showChats || reduce || event.pointerType !== "mouse") return;
+            const box = event.currentTarget.getBoundingClientRect();
+            rotateX.set((0.5 - (event.clientY - box.top) / box.height) * 7);
+            rotateY.set(((event.clientX - box.left) / box.width - 0.5) * 9);
+          }}
+          onPointerLeave={() => {
+            rotateX.set(0);
+            rotateY.set(0);
+          }}
+        >
+          {showChats ? (
+            <>
+              <motion.div style={reduce ? undefined : { rotateX, rotateY }}>
+                <ConversationCards
+                  onSelect={(conversation) => {
+                    if (selected?.id === conversation.id) {
+                      report.current?.scrollIntoView();
+                      return;
+                    }
+                    setSelected(conversation);
+                  }}
+                  selectedId={selected?.id}
+                />
+              </motion.div>
+              <button
+                type="button"
+                className={scene.back}
+                onClick={() => {
+                  window.history.replaceState(
+                    window.history.state,
+                    "",
+                    window.location.pathname + window.location.search,
+                  );
+                  setShowChats(false);
+                  setSelected(null);
+                  examples.current?.focus({ preventScroll: true });
+                  examples.current?.scrollIntoView({ block: "center" });
+                }}
+              >
+                <ArrowLeft size={18} aria-hidden />
+                {t("back")}
+              </button>
+            </>
+          ) : (
+            <AuditScene />
+          )}
+        </div>
+      </div>
+      <div ref={report}>
         <ConversationExpediente
           conversation={selected}
-          onClose={() => setSelected(null)}
+          onClose={() => {
+            setSelected(null);
+            examples.current
+              ?.querySelector<HTMLButtonElement>("button[aria-expanded]")
+              ?.focus({ preventScroll: true });
+            examples.current?.scrollIntoView({ block: "center" });
+          }}
         />
       </div>
     </section>

@@ -1,82 +1,37 @@
-import Image from "next/image";
 import Link from "next/link";
+import { ArrowUp, ArrowUpRight } from "lucide-react";
 import { useTranslations } from "next-intl";
-
-const PRODUCT_LINKS = [
-  { id: "dashboard", key: "nav.dashboard" },
-  { id: "como-funciona", key: "nav.howItWorks" },
-  { id: "producto", key: "nav.features" },
-  { id: "integraciones", key: "nav.integrations" },
-] as const;
-
-const RESOURCE_LINKS = [{ id: "faq", key: "nav.faq" }] as const;
+import { Reveal } from "./reveal";
+import styles from "./home.module.css";
 
 export function Footer() {
-  const t = useTranslations();
-  const year = 2026;
-
+  const t = useTranslations("nav");
+  const faq = useTranslations("faq");
   return (
-    <footer className="bg-[#000B1A] text-white">
-      <div className="container grid gap-12 py-16 md:grid-cols-[1.4fr_1fr_1fr]">
-        <div className="max-w-sm">
-          <Image
-            src="/logos/logo_wordmark_white.svg"
-            alt="Insyta"
-            width={132}
-            height={44}
-            className="h-9 w-auto"
-          />
-          <p className="mt-4 text-sm text-white/60">{t("footer.tagline")}</p>
+    <footer className={styles.wrap}>
+      <Reveal className={styles.footerMain}>
+        <a href="#inicio" className={styles.wordmark} aria-label={t("top")}>
+          Insyta
+        </a>
+        <div className={styles.footerContact}>
+          <h2>{t("contact")}</h2>
+          <a href="mailto:info@insyta.space">
+            info@insyta.space
+            <ArrowUpRight aria-hidden size="1em" />
+          </a>
         </div>
-
-        <div>
-          <p className="text-sm font-semibold">{t("footer.productHeading")}</p>
-          <ul className="mt-4 space-y-3">
-            {PRODUCT_LINKS.map((l) => (
-              <li key={l.id}>
-                <a
-                  href={`#${l.id}`}
-                  className="text-sm text-white/60 transition-colors hover:text-white"
-                >
-                  {t(l.key)}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div>
-          <p className="text-sm font-semibold">{t("footer.companyHeading")}</p>
-          <ul className="mt-4 space-y-3">
-            {RESOURCE_LINKS.map((l) => (
-              <li key={l.id}>
-                <a
-                  href={`#${l.id}`}
-                  className="text-sm text-white/60 transition-colors hover:text-white"
-                >
-                  {t(l.key)}
-                </a>
-              </li>
-            ))}
-            <li>
-              <Link
-                href="/login"
-                className="text-sm text-white/60 transition-colors hover:text-white"
-              >
-                {t("nav.login")}
-              </Link>
-            </li>
-          </ul>
-        </div>
-      </div>
-
-      <div className="border-t border-white/10">
-        <div className="container flex flex-col items-center justify-between gap-2 py-6 text-xs text-white/45 sm:flex-row">
-          <p>
-            © {year} Insyta. {t("footer.rights")}
-          </p>
-          <p>{t("footer.madeWith")}</p>
-        </div>
+      </Reveal>
+      <div className={styles.footerLinks}>
+        <span>© {new Date().getFullYear()} Insyta</span>
+        <a href="#faq">{faq("title")}</a>
+        <Link href="/login">{t("login")}</Link>
+        <a
+          href="#inicio"
+          aria-label={t("top")}
+          className="grid size-11 place-items-center rounded-full border border-white/20"
+        >
+          <ArrowUp aria-hidden size={18} />
+        </a>
       </div>
     </footer>
   );

@@ -1,14 +1,7 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 
-import { cn } from "@/lib/utils";
-
-/**
- * Subtle scroll-reveal wrapper for landing sections.
- * Fades + lifts content into view once. Respects "marcado pero sobrio":
- * short distance, short duration, no bounce.
- */
 export function Reveal({
   children,
   className,
@@ -18,13 +11,19 @@ export function Reveal({
   className?: string;
   delay?: number;
 }) {
+  const reduce = useReducedMotion();
+  const animate = !reduce && typeof IntersectionObserver !== "undefined";
   return (
     <motion.div
-      className={cn(className)}
-      initial={{ opacity: 0, y: 16 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-80px" }}
-      transition={{ duration: 0.5, ease: "easeOut", delay }}
+      className={className}
+      initial={false}
+      whileInView={
+        animate
+          ? { opacity: [0.7, 1], y: [18, 0], scale: [0.98, 1] }
+          : undefined
+      }
+      viewport={{ once: true, margin: "-24px" }}
+      transition={{ duration: 0.58, ease: [0.2, 0.78, 0.21, 1], delay }}
     >
       {children}
     </motion.div>

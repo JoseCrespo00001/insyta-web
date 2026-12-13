@@ -39,7 +39,8 @@ export function DisplayCard({
         }
       }}
       className={cn(
-        "relative flex h-40 w-[23rem] -skew-y-[8deg] cursor-pointer select-none flex-col justify-between rounded-2xl border-2 bg-card/95 px-5 py-4 shadow-md backdrop-blur-sm transition-all duration-500 hover:border-primary/40 hover:bg-card hover:shadow-lg",
+        "relative flex h-40 w-[min(23rem,calc(100%-2.5rem))] -skew-y-[8deg] select-none flex-col justify-between rounded-card border-2 bg-card/95 px-5 py-4 shadow-md backdrop-blur-sm transition-all duration-500 hover:border-primary/40 hover:bg-card hover:shadow-lg",
+        onClick && "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
         className,
       )}
     >

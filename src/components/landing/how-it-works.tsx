@@ -1,123 +1,214 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import {
-  Activity,
-  BadgeCheck,
-  Gauge,
-  Plug,
-  ScanSearch,
-  Sparkles,
+  ArrowDown,
+  Files,
+  ListChecks,
+  Pause,
+  Play,
+  RotateCcw,
+  ScanLine,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { Reveal } from "./reveal";
+import styles from "./home.module.css";
 
-import { Reveal } from "@/components/landing/reveal";
-import RadialOrbitalTimeline, {
-  type TimelineItem,
-} from "@/components/ui/radial-orbital-timeline";
-
-// Loop de Insyta como timeline orbital (detectar → diagnosticar → mejorar → verificar).
-const TIMELINE: TimelineItem[] = [
-  {
-    id: 1,
-    title: "Conectar",
-    date: "En minutos",
-    category: "Conexión",
-    icon: Plug,
-    status: "completed",
-    energy: 100,
-    relatedIds: [2, 6],
-    content:
-      "Conectá WhatsApp, Instagram, WATI o el SDK. Sin tocar tu bot, en minutos.",
-  },
-  {
-    id: 2,
-    title: "Evaluar",
-    date: "Tiempo real",
-    category: "Evaluación",
-    icon: Gauge,
-    status: "completed",
-    energy: 95,
-    relatedIds: [1, 3],
-    content:
-      "Un LLM-as-judge puntúa cada conversación de 0 a 100: resolución, tono, satisfacción y frustración.",
-  },
-  {
-    id: 3,
-    title: "Detectar",
-    date: "Continuo",
-    category: "Monitoreo",
-    icon: Activity,
-    status: "in-progress",
-    energy: 82,
-    relatedIds: [2, 4],
-    content:
-      "Control estadístico de procesos (SPC): detectamos desvíos y avisamos cuando el agente empieza a degradarse.",
-  },
-  {
-    id: 4,
-    title: "Diagnosticar",
-    date: "Semanal",
-    category: "Diagnóstico",
-    icon: ScanSearch,
-    status: "in-progress",
-    energy: 74,
-    relatedIds: [3, 5],
-    content:
-      "Agrupamos las conversaciones malas por tema: alucinaciones, fallos de automatización y fugas de flujo.",
-  },
-  {
-    id: 5,
-    title: "Mejorar",
-    date: "Semanal",
-    category: "Optimización",
-    icon: Sparkles,
-    status: "pending",
-    energy: 66,
-    relatedIds: [4, 6],
-    content:
-      "Proponemos cambios al prompt y al flujo, validados con regresión semántica antes de aplicarlos.",
-  },
-  {
-    id: 6,
-    title: "Verificar",
-    date: "Cada mejora",
-    category: "Verificación",
-    icon: BadgeCheck,
-    status: "pending",
-    energy: 88,
-    relatedIds: [5, 1],
-    content:
-      "Medimos el impacto comparando auditorías antes y después de cada mejora, y cerramos el loop.",
-  },
+// El inicio activa la tarjeta. El salto manual muestra el plano ya compuesto.
+const steps = [
+  { start: 0, still: 5.3, Icon: Files, id: "integraciones" },
+  { start: 7, still: 12.55, Icon: ScanLine, id: "producto" },
+  { start: 15, still: 21.8, Icon: ListChecks },
 ];
+
+function clock(seconds: number) {
+  return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+}
 
 export function HowItWorks() {
   const t = useTranslations("howItWorks");
+  const video = useRef<HTMLVideoElement>(null);
+  const pendingSeek = useRef<number | null>(null);
+  const [time, setTime] = useState(0);
+  const [duration, setDuration] = useState(24);
+  const [playing, setPlaying] = useState(false);
+  const [ended, setEnded] = useState(false);
+  const [issue, setIssue] = useState<"error" | "blocked" | null>(null);
+  const action = issue
+    ? "retry"
+    : playing
+      ? "pause"
+      : ended
+        ? "restart"
+        : "play";
+  const Control = issue || ended ? RotateCcw : playing ? Pause : Play;
+  const step = steps.filter((chapter) => chapter.start <= time).length - 1;
+
+  useEffect(() => {
+    const film = video.current;
+    if (!film) return;
+    // La precarga puede terminar antes de que React hidrate los controles.
+    if (film.error) setIssue("error");
+    if (Number.isFinite(film.duration)) setDuration(film.duration);
+    if (typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting && !film.paused) film.pause();
+    });
+    observer.observe(film);
+    return () => observer.disconnect();
+  }, []);
+
+  function seek(seconds: number) {
+    const film = video.current;
+    if (!film) return;
+    setEnded(false);
+    setTime(seconds);
+    // Si aún falta el índice del video, gana el último salto solicitado.
+    if (film.readyState === HTMLMediaElement.HAVE_NOTHING) {
+      pendingSeek.current = seconds;
+      if (film.networkState === HTMLMediaElement.NETWORK_IDLE) {
+        film.preload = "auto";
+        film.load();
+      }
+      return;
+    }
+    pendingSeek.current = null;
+    film.currentTime = seconds;
+  }
+
+  function syncTime() {
+    const film = video.current;
+    if (film && pendingSeek.current === null) setTime(film.currentTime);
+  }
+
+  function toggle() {
+    const film = video.current;
+    if (!film) return;
+    if (!film.paused) return film.pause();
+    if (issue === "error") film.load();
+    setIssue(null);
+    if (film.ended || ended) seek(0);
+    film.play().catch((error) => {
+      if (error.name === "AbortError") return;
+      setPlaying(false);
+      setIssue(film.error ? "error" : "blocked");
+    });
+  }
 
   return (
-    // bg-background opaco: tapa los blobs del fondo global solo en esta sección
-    // para que no se confundan con el isotipo del ciclo.
-    <section id="como-funciona" className="bg-background py-24">
-      <div className="container">
-        <div className="grid items-center gap-8 lg:grid-cols-2 lg:gap-4">
-          <Reveal className="max-w-xl">
-            <p className="text-sm font-semibold uppercase tracking-wider text-primary">
-              {t("eyebrow")}
-            </p>
-            <h2 className="mt-3 text-balance text-3xl font-bold tracking-tight md:text-4xl lg:text-5xl">
-              {t("title")}
-            </h2>
-            <p className="mt-5 text-balance text-lg text-muted-foreground">
-              {t("subtitle")}
-            </p>
-            <p className="mt-4 text-sm text-muted-foreground">
-              Tocá cada etapa del loop para ver el detalle.
-            </p>
-          </Reveal>
-
-          <RadialOrbitalTimeline timelineData={TIMELINE} />
-        </div>
+    <section className={styles.wrap} id="como-funciona" tabIndex={-1}>
+      <div className={styles.sectionHeading}>
+        <h2>{t("title")}</h2>
+        <ArrowDown aria-hidden />
       </div>
+      <Reveal className={styles.walkthrough}>
+        <div className={styles.player}>
+          <video
+            id="audit-film"
+            ref={video}
+            muted
+            playsInline
+            preload="metadata"
+            aria-label={t("video")}
+            aria-describedby="audit-steps"
+            src="/images/audit/audit.mp4"
+            poster="/images/audit/cover.webp"
+            onLoadedMetadata={(event) => {
+              const length = event.currentTarget.duration;
+              if (Number.isFinite(length)) setDuration(length);
+              if (pendingSeek.current !== null) seek(pendingSeek.current);
+            }}
+            onPlay={() => {
+              setPlaying(true);
+              setEnded(false);
+            }}
+            onPause={() => setPlaying(false)}
+            onEnded={() => {
+              setPlaying(false);
+              setEnded(true);
+              setTime(duration);
+            }}
+            onError={() => {
+              setPlaying(false);
+              setIssue("error");
+            }}
+            onTimeUpdate={syncTime}
+            onSeeked={syncTime}
+          />
+          <div className={styles.controls}>
+            <button
+              type="button"
+              onClick={toggle}
+              aria-controls="audit-film"
+              aria-label={t(action)}
+              title={t(action)}
+            >
+              <Control aria-hidden size={21} />
+            </button>
+            <input
+              type="range"
+              min="0"
+              max={duration}
+              step="0.05"
+              value={time}
+              disabled={issue === "error"}
+              aria-controls="audit-film"
+              aria-label={t("seek")}
+              aria-valuetext={t("position", {
+                time: clock(time),
+                duration: clock(duration),
+              })}
+              onKeyDown={(event) => {
+                // El puntero mantiene la precisión de los fotogramas. Cada flecha avanza un segundo.
+                if (event.key !== "ArrowLeft" && event.key !== "ArrowRight")
+                  return;
+                event.preventDefault();
+                const delta = event.key === "ArrowLeft" ? -1 : 1;
+                seek(Math.min(duration, Math.max(0, time + delta)));
+              }}
+              onChange={(event) => seek(event.currentTarget.valueAsNumber)}
+            />
+            <span aria-hidden>
+              {clock(time)} / {clock(duration)}
+            </span>
+          </div>
+          {issue && <p role="alert">{t(issue)}</p>}
+        </div>
+        <ol className={styles.steps} id="audit-steps">
+          {steps.map(({ Icon, still, id }, i) => (
+            <li key={i} id={id}>
+              <button
+                type="button"
+                disabled={issue === "error"}
+                aria-controls="audit-film"
+                aria-pressed={step === i}
+                onClick={(event) => {
+                  const film = video.current;
+                  if (!film) return;
+                  film.pause();
+                  seek(still);
+                  // Con teclado o lector de pantalla, mantené visible el capítulo enfocado.
+                  if (event.detail === 0) return;
+                  const rect = film.getBoundingClientRect();
+                  if (rect.top < 0 || rect.bottom > window.innerHeight) {
+                    film.scrollIntoView({
+                      block: "nearest",
+                      behavior: "instant",
+                    });
+                  }
+                }}
+              >
+                <Icon aria-hidden size={28} strokeWidth={1.65} />
+                <span>
+                  <strong>{t(`steps.${i}.title`)}</strong>
+                  {t(`steps.${i}.description`)}
+                </span>
+                <span aria-hidden>0{i + 1}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      </Reveal>
     </section>
   );
 }
