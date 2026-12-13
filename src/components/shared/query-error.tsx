@@ -1,8 +1,33 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ApiError } from "@/lib/api";
+import { loginDestination } from "@/lib/auth/login-destination";
+
+function subscribeToLocation(onChange: () => void) {
+  window.addEventListener("popstate", onChange);
+  return () => window.removeEventListener("popstate", onChange);
+}
+
+function LoginLink() {
+  const origin = useSyncExternalStore(
+    subscribeToLocation,
+    () => window.location.pathname + window.location.search,
+    () => "",
+  );
+  const next = loginDestination(origin);
+  const href =
+    next === origin ? `/login?next=${encodeURIComponent(next)}` : "/login";
+  return (
+    <Button asChild>
+      <Link href={href}>Iniciar sesión</Link>
+    </Button>
+  );
+}
 
 export function QueryError({
   error,
@@ -22,9 +47,7 @@ export function QueryError({
       ) : status === 401 ? (
         <>
           <p>Tu sesión venció.</p>
-          <Button asChild>
-            <Link href="/login">Iniciar sesión</Link>
-          </Button>
+          <LoginLink />
         </>
       ) : (
         <>

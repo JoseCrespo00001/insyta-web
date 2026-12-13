@@ -1,170 +1,218 @@
 "use client";
 
 import * as React from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { ArrowRight, Eye, EyeOff, LoaderCircle } from "lucide-react";
 
-import { GithubIcon } from "@/components/shared/github-icon";
-import { GoogleIcon } from "@/components/shared/google-icon";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
+import { loginDestination } from "@/lib/auth/login-destination";
 import { createClient } from "@/utils/supabase/client";
+import styles from "./login.module.css";
 
-// OAuth deshabilitado: los redirect URIs de Google/GitHub no están configurados
-// en el GoTrue self-host, así que los botones terminan en error. Flip a true
-// cuando los providers estén dados de alta. Email/password es el único camino.
-const OAUTH_ENABLED = false;
+const connectionError =
+  "No pudimos conectarnos. Revisá tu conexión y volvé a intentar.";
 
+function loginError(error: {
+  code?: string;
+  status?: number;
+  name: string;
+  message: string;
+}) {
+  if (error.name === "AuthRetryableFetchError" || error.status === 0)
+    return connectionError;
+  if (error.status === 429 || error.code === "over_request_rate_limit") {
+    return "Hubo demasiados intentos. Esperá unos minutos antes de volver a ingresar.";
+  }
+  if (
+    error.code === "email_not_confirmed" ||
+    error.message === "Email not confirmed"
+  ) {
+    return "Revisá tu correo y confirmá tu cuenta antes de iniciar sesión.";
+  }
+  if (
+    error.code === "invalid_credentials" ||
+    error.message === "Invalid login credentials"
+  ) {
+    return "El correo o la contraseña son incorrectos. Revisá los datos y volvé a intentar.";
+  }
+  return "No pudimos iniciar sesión. Volvé a intentar en unos minutos.";
+}
+
+type LoginError = { field?: "email" | "password"; message: string };
+
+// GoTrue solo admite correo y contraseña hasta configurar los retornos OAuth.
 export default function LoginPage() {
   const router = useRouter();
-  const supabase = React.useMemo(() => createClient(), []);
-  const [email, setEmail] = React.useState("");
-  const [password, setPassword] = React.useState("");
+  const queryClient = useQueryClient();
+  const email = React.useRef<HTMLInputElement>(null);
+  const password = React.useRef<HTMLInputElement>(null);
+  const submitting = React.useRef(false);
+  const [visible, setVisible] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
+  const [error, setError] = React.useState<LoginError | null>(null);
 
-  // Surface auth errors bounced back by /auth/callback (OAuth denied, etc.).
   React.useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const authError = params.get("error");
-    if (authError) {
-      toast.error(authError);
-      params.delete("error");
-      const qs = params.toString();
-      window.history.replaceState(
-        {},
-        "",
-        `${window.location.pathname}${qs ? `?${qs}` : ""}`,
-      );
-    }
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("error")) return;
+    setError({
+      message:
+        "No pudimos validar el enlace. Iniciá sesión con tu correo y contraseña.",
+    });
+    url.searchParams.delete("error");
+    window.history.replaceState(window.history.state, "", url);
   }, []);
 
-  // Ensure an org+user exist for the freshly-authenticated Supabase user.
-  async function bootstrapAndGo() {
-    try {
-      await api.post("/api/v1/auth/bootstrap");
-    } catch {
-      // Non-fatal: the user can still navigate; /me will surface a clear error.
-    }
-    router.push("/dashboard");
-    router.refresh();
-  }
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (submitting.current || !email.current || !password.current) return;
 
-  async function handleLogin() {
-    setLoading(true);
-    const { error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
-    setLoading(false);
-    if (error) {
-      toast.error(error.message);
+    if (!email.current.validity.valid) {
+      setError({
+        field: "email",
+        message: "Ingresá un correo electrónico válido.",
+      });
+      email.current.focus();
       return;
     }
-    await bootstrapAndGo();
-  }
+    if (!password.current.value) {
+      setError({ field: "password", message: "Ingresá tu contraseña." });
+      password.current.focus();
+      return;
+    }
 
-  async function handleOAuth(provider: "google" | "github") {
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider,
-      options: {
-        redirectTo: `${window.location.origin}/auth/callback?next=/dashboard`,
-      },
-    });
-    if (error) toast.error(error.message);
+    const destination = loginDestination(
+      new URLSearchParams(window.location.search).get("next"),
+    );
+    submitting.current = true;
+    setLoading(true);
+    setError(null);
+    try {
+      const { error: authError } = await createClient().auth.signInWithPassword(
+        {
+          email: email.current.value.trim(),
+          password: password.current.value,
+        },
+      );
+      if (authError) {
+        setError({ message: loginError(authError) });
+      } else {
+        // Tras un 401 se puede entrar con otra cuenta sin pasar por el logout.
+        queryClient.clear();
+        try {
+          await api.post("/api/v1/auth/bootstrap");
+        } catch {
+          // BootstrapGate vuelve a intentar al ingresar al área privada.
+        }
+        router.replace(destination);
+        router.refresh();
+        return;
+      }
+    } catch {
+      setError({ message: connectionError });
+    }
+    submitting.current = false;
+    setLoading(false);
   }
 
   return (
-    <Card>
-      <CardHeader className="text-center">
-        <CardTitle className="text-xl">Iniciá sesión</CardTitle>
-        <CardDescription>Entrá a tu cuenta de Insyta</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {OAUTH_ENABLED ? (
-          <>
-            <div className="space-y-2">
-              <Button
-                variant="outline"
-                className="w-full"
-                onClick={() => handleOAuth("google")}
-              >
-                <GoogleIcon className="h-4 w-4" />
-                Continuar con Google
-              </Button>
-              <Button
-                variant="outline"
-                className="w-full"
-                onClick={() => handleOAuth("github")}
-              >
-                <GithubIcon className="h-4 w-4" />
-                Continuar con GitHub
-              </Button>
-            </div>
-
-            <div className="flex items-center gap-3 text-xs text-muted-foreground">
-              <span className="h-px flex-1 bg-border" />o
-              <span className="h-px flex-1 bg-border" />
-            </div>
-          </>
-        ) : null}
-
-        <div className="space-y-2">
-          <Label htmlFor="email">Email</Label>
+    <form
+      className={styles.form}
+      aria-labelledby="login-title"
+      method="post"
+      noValidate
+      onSubmit={handleSubmit}
+    >
+      <h1 id="login-title">Iniciá sesión</h1>
+      <div className={styles.field}>
+        <Label htmlFor="email">Correo electrónico</Label>
+        <Input
+          ref={email}
+          id="email"
+          name="email"
+          type="email"
+          autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
+          placeholder="tu@email.com"
+          required
+          readOnly={loading}
+          aria-invalid={error?.field === "email"}
+          aria-describedby={
+            error?.field === "email" ? "login-error" : undefined
+          }
+          onChange={() => setError(null)}
+        />
+      </div>
+      <div className={styles.field}>
+        <Label htmlFor="password">Contraseña</Label>
+        <div className={styles.password}>
           <Input
-            id="email"
-            type="email"
-            placeholder="tu@email.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-        </div>
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <Label htmlFor="password">Contraseña</Label>
-            <Link
-              href="/forgot-password"
-              className="text-xs text-primary hover:underline"
-            >
-              ¿Olvidaste tu contraseña?
-            </Link>
-          </div>
-          <Input
+            ref={password}
             id="password"
-            type="password"
-            placeholder="••••••••"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") handleLogin();
-            }}
+            name="password"
+            type={visible ? "text" : "password"}
+            autoComplete="current-password"
+            required
+            readOnly={loading}
+            aria-invalid={error?.field === "password"}
+            aria-describedby={
+              error?.field === "password" ? "login-error" : undefined
+            }
+            onChange={() => setError(null)}
           />
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            className={styles.toggle}
+            aria-label={visible ? "Ocultar contraseña" : "Mostrar contraseña"}
+            aria-controls="password"
+            onClick={() => setVisible((value) => !value)}
+          >
+            {visible ? (
+              <EyeOff aria-hidden="true" />
+            ) : (
+              <Eye aria-hidden="true" />
+            )}
+          </Button>
         </div>
-
-        <Button
-          className="w-full"
-          onClick={handleLogin}
-          disabled={loading || !email || !password}
-        >
-          {loading ? "Entrando…" : "Iniciar sesión"}
-        </Button>
-
-        <p className="text-center text-sm text-muted-foreground">
-          ¿No tenés cuenta?{" "}
-          <Link href="/register" className="text-primary hover:underline">
-            Crear cuenta
-          </Link>
+      </div>
+      <Link className={styles.forgot} href="/forgot-password">
+        ¿Olvidaste tu contraseña?
+      </Link>
+      {error && (
+        <p id="login-error" role="alert" className={styles.error}>
+          {error.message}
         </p>
-      </CardContent>
-    </Card>
+      )}
+      <Button
+        type="submit"
+        size="pill"
+        disabled={loading}
+        className={styles.submit}
+      >
+        {loading ? (
+          <>
+            <span role="status">Entrando…</span>
+            <LoaderCircle
+              aria-hidden="true"
+              className="motion-safe:animate-spin"
+            />
+          </>
+        ) : (
+          <>
+            Iniciar sesión <ArrowRight aria-hidden="true" />
+          </>
+        )}
+      </Button>
+      <p className={styles.register}>
+        ¿No tenés cuenta? <Link href="/register">Crear cuenta</Link>
+      </p>
+    </form>
   );
 }

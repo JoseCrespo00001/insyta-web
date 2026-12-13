@@ -1,0 +1,138 @@
+.access {
+  --ink: #18211b;
+  --paper: #f6f7f1;
+  --forest: #161c18;
+  --sage: #4c5b50;
+  --lime: #dfff78;
+  --lilac: #d9d6ff;
+  --edge: clamp(12px, 1.35vw, 24px);
+  display: grid;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: var(--edge);
+  grid-template-columns: minmax(0, 1.06fr) minmax(440px, 1fr);
+  grid-template-rows: auto 1fr;
+  color: var(--paper);
+  background: var(--forest);
+}
+.header {
+  padding: clamp(12px, 2.4vw, 40px) 0 0 clamp(20px, 3.2vw, 64px);
+  z-index: 1;
+}
+.brand {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 9px;
+  font-weight: 730;
+  font-size: 32px;
+  line-height: 1;
+  letter-spacing: -0.042em;
+}
+.brand::before {
+  content: "";
+  width: 1.13em;
+  height: 1.13em;
+  background: var(--lime);
+  mask: url(/logos/logo_verde.svg) center/contain no-repeat;
+}
+.brand:focus-visible {
+  outline: 3px solid var(--lilac);
+  outline-offset: 6px;
+  border-radius: 8px;
+}
+.panel {
+  grid-area: 1 / 2 / 3 / 3;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  justify-items: center;
+  padding: clamp(40px, 6vh, 80px) clamp(32px, 5vw, 96px);
+  border-radius: clamp(26px, 2.8vw, 52px);
+  color-scheme: light;
+  color: var(--ink);
+  background: var(--paper);
+}
+.form {
+  width: min(100%, 404px);
+  min-width: 0;
+}
+.intro {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: clamp(18px, 4vh, 52px);
+  padding: 12px 3% clamp(24px, 7vh, 120px) 0;
+}
+.scene {
+  position: relative;
+  width: min(94%, 66vh, 760px);
+  aspect-ratio: 4 / 3;
+  isolation: isolate;
+}
+.scene::before {
+  content: "";
+  position: absolute;
+  inset: -15% -5%;
+  background: radial-gradient(ellipse, #46593865, transparent 69%);
+}
+.orbit {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  color: rgb(246 247 241 / 22%);
+}
+.bubbles {
+  position: absolute;
+  width: 84%;
+  height: auto;
+  left: 8%;
+  top: 6%;
+  filter: drop-shadow(0 20px 19px #080e0b4d);
+}
+.statement {
+  text-align: center;
+  font-size: clamp(40px, min(4.5vw, 7.6vh), 84px);
+  letter-spacing: -0.055em;
+  line-height: 0.99;
+  font-weight: 650;
+}
+.statement span {
+  display: block;
+  color: var(--lime);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bubbles {
+    animation: arrive 0.75s cubic-bezier(0.18, 0.74, 0.22, 1) both;
+  }
+  @keyframes arrive {
+    from {
+      transform: translateY(12px) rotate(-4deg) scale(0.94);
+    }
+    to {
+      transform: none;
+    }
+  }
+}
+@media (max-width: 899px) {
+  .access {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+  .header {
+    padding: 8px 0 20px;
+    text-align: center;
+  }
+  .brand {
+    font-size: 27px;
+  }
+  .intro {
+    display: none;
+  }
+  .panel {
+    grid-area: auto;
+    padding: clamp(32px, 6vh, 72px) clamp(20px, 6vw, 54px);
+  }
+}

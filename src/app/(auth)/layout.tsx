@@ -1,6 +1,10 @@
+"use client";
+
 import Image from "next/image";
 import Link from "next/link";
+import { useSelectedLayoutSegment } from "next/navigation";
 import { Check } from "lucide-react";
+import { LoginLayout } from "./login/login-layout";
 
 const HIGHLIGHTS = [
   "Evaluación automática de cada conversación",
@@ -13,6 +17,9 @@ export default function AuthLayout({
 }: {
   children: React.ReactNode;
 }) {
+  const segment = useSelectedLayoutSegment();
+  if (segment === "login") return <LoginLayout>{children}</LoginLayout>;
+
   return (
     <div className="grid min-h-screen lg:grid-cols-2">
       {/* IZQUIERDA — panel de marca (oculto en mobile) */}

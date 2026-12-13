@@ -1,0 +1,144 @@
+.form {
+  --error: #a42a28;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  color: var(--ink);
+}
+
+.form h1 {
+  margin: 0 0 clamp(24px, 4vh, 36px);
+  font-size: clamp(2.25rem, 8vw, 2.75rem);
+  line-height: 1.08;
+  letter-spacing: -0.045em;
+  font-weight: 700;
+}
+
+.field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.field + .field {
+  margin-top: 20px;
+}
+
+.field label {
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.form input {
+  min-width: 0;
+  height: 54px;
+  padding-inline: 17px;
+  border: 1px solid color-mix(in srgb, var(--sage) 70%, white);
+  border-radius: 16px;
+  background: white;
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 500;
+}
+
+.form input::placeholder {
+  color: color-mix(in srgb, var(--sage) 85%, white);
+  opacity: 1;
+}
+
+.password {
+  position: relative;
+}
+
+.password input {
+  padding-right: 56px;
+}
+
+.form .toggle {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  height: 44px;
+  width: 44px;
+  border-radius: 50%;
+  color: var(--sage);
+}
+
+.form .toggle:hover {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.form a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  border-radius: 6px;
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: color-mix(in srgb, var(--ink) 50%, transparent);
+}
+
+.form a:hover {
+  text-decoration-color: currentColor;
+}
+
+.forgot {
+  align-self: flex-end;
+  font-size: 0.9375rem;
+}
+
+.form .submit {
+  height: 54px;
+  margin-top: 14px;
+  gap: 12px;
+  background: var(--forest);
+  color: var(--paper);
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.form button svg {
+  width: 20px;
+  height: 20px;
+}
+
+.form .submit:hover {
+  background: color-mix(in srgb, var(--forest) 72%, var(--sage));
+}
+
+.form .submit:disabled {
+  background: var(--sage);
+  opacity: 1;
+}
+
+.register {
+  margin-top: 16px;
+  text-align: center;
+  color: var(--sage);
+  font-weight: 500;
+}
+
+.register a {
+  margin-left: 3px;
+}
+
+.form :is(input, button, a):focus-visible {
+  outline: 2px solid var(--forest);
+  outline-offset: 3px;
+  box-shadow: none;
+}
+
+.form input[aria-invalid="true"] {
+  border-color: var(--error);
+}
+
+.error {
+  color: var(--error);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
