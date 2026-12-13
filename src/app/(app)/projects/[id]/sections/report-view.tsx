@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowUpRight,
   CheckCircle2,
+  ChevronDown,
   Cpu,
   Download,
   type LucideIcon,
@@ -13,6 +14,9 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { AuditEvidence, hasOpportunity } from "./audit-evidence";
+import { RubricRow } from "@/components/shared/rubric-visual";
+import { ChatAvatar } from "@/components/shared/chat-preview";
 import { MetricCard } from "@/components/shared/metric-card";
 import { SatisfactionBreakdown } from "@/components/shared/satisfaction";
 import { ScoreBadge } from "@/components/shared/score-badge";
@@ -24,6 +28,7 @@ import { formatCurrency } from "@/lib/format";
 import type {
   Conversation,
   ConversationSegment,
+  MessageVerdict,
   Report,
 } from "@/lib/projects/types";
 import { cn } from "@/lib/utils";
@@ -33,7 +38,7 @@ const SEGMENT_LABELS: Record<ConversationSegment, string> = {
   satisfecho: "Satisfecho",
   neutral: "Neutral",
   insatisfecho: "Insatisfecho",
-  potencial_lead: "Potencial lead",
+  potencial_lead: "Posible cliente",
   problematico: "Problemático",
 };
 
@@ -147,12 +152,23 @@ const reasonFor = (c: Conversation): string => {
   return "";
 };
 
+function flaggedMessage(message: MessageVerdict) {
+  return (
+    message.label === "error" ||
+    message.label === "warning" ||
+    message.severity === "alta" ||
+    message.severity === "critica"
+  );
+}
+
 function ConversationFinding({
   chat,
   onOpen,
+  group,
 }: {
   chat: Conversation;
-  onOpen?: (conversation: Conversation) => void;
+  group: string;
+  onOpen?: (conversation: Conversation, messageId?: string) => void;
 }) {
   const ev = chat.evaluation;
   const name = chat.contactName || chat.externalId;
@@ -171,13 +187,7 @@ function ConversationFinding({
     baja: 1,
   };
   const flagged = (chat.messageEvaluations ?? [])
-    .filter(
-      (m) =>
-        m.label === "error" ||
-        m.label === "warning" ||
-        m.severity === "alta" ||
-        m.severity === "critica",
-    )
+    .filter(flaggedMessage)
     .sort(
       (a, b) =>
         (severity[b.severity ?? ""] ?? 0) - (severity[a.severity ?? ""] ?? 0),
@@ -185,6 +195,11 @@ function ConversationFinding({
   const first = flagged[0];
   const main = dimensions[0];
   const evidence = first?.note || ev.summary || chat.preview;
+  const issue = first?.issueType
+    ? (ISSUE_LABELS[first.issueType] ?? first.issueType.replace(/_/g, " "))
+    : first?.label === "error"
+      ? "Error"
+      : "Advertencia";
   const source = first?.note
     ? "Nota del auditor"
     : ev.summary
@@ -195,20 +210,25 @@ function ConversationFinding({
       ? "No resuelta"
       : chat.resolved === true
         ? "Resuelta"
-        : "Resolución pendiente";
+        : "Sin evidencia de resolución";
   return (
     <Card
       className={cn(
-        "flex flex-col gap-3 p-4 shadow-none sm:p-5",
+        "flex min-w-0 flex-col gap-3 p-4 shadow-none",
         chat.needsIntervention && "border-score-critical/60",
       )}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
+      <div className="flex items-center gap-3">
+        <ChatAvatar id={chat.id} name={name} />
+        <div className="min-w-0 flex-1">
           <h4 className="text-lg font-bold leading-tight">{name}</h4>
-          {chat.externalId && chat.externalId !== name && (
-            <p className="text-xs text-muted-foreground">{chat.externalId}</p>
-          )}
+          <p className="text-xs text-muted-foreground">
+            {chat.externalId &&
+              chat.externalId !== name &&
+              chat.externalId + " · "}
+            {chat.messageCount}{" "}
+            {chat.messageCount === 1 ? "mensaje" : "mensajes"}
+          </p>
         </div>
         <ScoreBadge
           score={chat.score}
@@ -220,13 +240,20 @@ function ConversationFinding({
         {ev.isAdversarial ? (
           <AttackChip type={ev.attackType} repelled={ev.attackRepelled} />
         ) : (
-          <span className="rounded-full bg-muted px-2.5 py-1">
-            {resolution}
-          </span>
+          <>
+            <span className="rounded-full bg-muted px-2.5 py-1">
+              {resolution}
+            </span>
+            {ev.segment && (
+              <span className="text-muted-foreground">
+                Segmento estimado · {SEGMENT_LABELS[ev.segment]}
+              </span>
+            )}
+          </>
         )}
         {ev.requiereRevisionHumana && (
           <span className="rounded-full bg-secondary px-2.5 py-1 text-secondary-foreground">
-            Revisión humana
+            Revisión sugerida
           </span>
         )}
         {chat.isDuplicate && <span>Duplicada</span>}
@@ -236,91 +263,163 @@ function ConversationFinding({
           </span>
         )}
       </div>
-      {(reason || evidence || main || first) && (
-        <div className="space-y-1.5 rounded-2xl bg-muted/60 p-3 text-sm">
-          {reason && <p className="font-bold">{reason}</p>}
-          {first && (
-            <p className="text-xs font-semibold text-critical-text">
-              {first.issueType
-                ? (ISSUE_LABELS[first.issueType] ??
-                  first.issueType.replace(/_/g, " "))
-                : first.label === "error"
-                  ? "Error"
-                  : "Advertencia"}
+      {(reason || evidence || first) && (
+        <div className="space-y-1.5 text-sm">
+          {reason && reason !== "Requiere revisión humana" && (
+            <p className="font-bold">{reason}</p>
+          )}
+          {first && !reason?.toLowerCase().includes(issue.toLowerCase()) && (
+            <p className="flex flex-wrap items-center gap-1.5 font-semibold">
+              <span
+                aria-hidden
+                className={cn(
+                  "size-2 rounded-full",
+                  first.severity === "alta" || first.severity === "critica"
+                    ? "bg-score-critical"
+                    : "bg-score-risk",
+                )}
+              />
+              {issue}
               {first.severity &&
-                ` · severidad ${first.severity === "critica" ? "crítica" : first.severity}`}
+                ` · ${first.severity === "critica" ? "crítica" : first.severity}`}
             </p>
           )}
           {evidence && (
-            <div role="group" aria-label={source} className="space-y-1">
-              <p className="text-xs font-bold">{source}</p>
-              <p className="whitespace-pre-wrap text-muted-foreground">
+            <div role="group" aria-label={source}>
+              {first?.note && (
+                <p className="text-xs font-semibold text-muted-foreground">
+                  {source}
+                </p>
+              )}
+              <p className="whitespace-pre-wrap leading-relaxed text-muted-foreground">
                 {evidence}
-              </p>
-            </div>
-          )}
-          {main && (
-            <div
-              role="group"
-              aria-label="Referencia de la rúbrica"
-              className="space-y-1 border-t pt-2"
-            >
-              <p className="text-xs font-bold">Rúbrica · turno orientativo</p>
-              <p>
-                Turno {main.turn_id} · {main.id} · {main.score}/5
-                {main.justificacion && ` · ${main.justificacion}`}
               </p>
             </div>
           )}
         </div>
       )}
-      {(dimensions.length > 1 || flagged.length > 1) && (
-        <details>
-          <summary className="min-h-11 cursor-pointer rounded-xl py-3 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-            Más evidencia
-          </summary>
-          <ul className="divide-y text-sm">
-            {flagged.slice(1).map((verdict, i) => (
-              <li key={i} className="py-2">
-                {verdict.issueType
-                  ? (ISSUE_LABELS[verdict.issueType] ??
-                    verdict.issueType.replace(/_/g, " "))
-                  : "Observación"}
-                {verdict.severity && ` · ${verdict.severity}`}
-                {verdict.note && ` · ${verdict.note}`}
-              </li>
-            ))}
-            {dimensions.slice(1).map((d) => (
-              <li key={d.id} className="py-2">
-                Rúbrica · Turno {d.turn_id} · {d.id} · {d.score}/5 (orientativo)
-                {d.justificacion && ` · ${d.justificacion}`}
-              </li>
-            ))}
-          </ul>
-        </details>
+      {main && (
+        <div
+          role="group"
+          aria-label="Referencia de la rúbrica"
+          className="rounded-2xl bg-muted/60 p-3"
+        >
+          <RubricRow
+            dimension={main}
+            rubric={ev.rubric}
+            messageCount={chat.messageCount}
+          />
+        </div>
       )}
-      <div className="mt-auto flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span>
-          {chat.messageCount} {chat.messageCount === 1 ? "mensaje" : "mensajes"}
-          {!ev.isAdversarial &&
-            ev.segment &&
-            ` · Segmento estimado: ${SEGMENT_LABELS[ev.segment]}`}
-        </span>
+      {onOpen && (
+        <AuditEvidence chat={chat} onMessage={(id) => onOpen(chat, id)} />
+      )}
+      <div className="mt-auto flex flex-wrap items-start justify-between gap-x-3 gap-y-1 border-t pt-2">
+        {(dimensions.length > 1 || flagged.length > 1) && (
+          <details name={group} className="group min-w-0 open:w-full">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-xl text-sm font-bold [&::-webkit-details-marker]:hidden">
+              Más evidencia{" "}
+              <ChevronDown
+                aria-hidden
+                className="size-4 group-open:rotate-180"
+              />
+            </summary>
+            <div className="mb-3 grid gap-2 sm:grid-cols-2">
+              {flagged.slice(1).map((verdict, i) => (
+                <div
+                  className="rounded-2xl border p-3 text-sm sm:col-span-2"
+                  key={i}
+                >
+                  <p className="font-semibold">
+                    {verdict.issueType
+                      ? (ISSUE_LABELS[verdict.issueType] ??
+                        verdict.issueType.replace(/_/g, " "))
+                      : "Observación"}
+                    {verdict.severity && ` · ${verdict.severity}`}
+                  </p>
+                  {verdict.note && (
+                    <p className="text-muted-foreground">{verdict.note}</p>
+                  )}
+                  {onOpen && verdict.messageId && (
+                    <Button
+                      variant="link"
+                      className="px-0"
+                      onClick={() => onOpen(chat, verdict.messageId)}
+                    >
+                      Ver mensaje
+                      <ArrowUpRight aria-hidden />
+                    </Button>
+                  )}
+                </div>
+              ))}
+              {dimensions.slice(1).map((d) => (
+                <div className="rounded-2xl bg-muted/60 p-3" key={d.id}>
+                  <RubricRow
+                    dimension={d}
+                    rubric={ev.rubric}
+                    messageCount={chat.messageCount}
+                  />
+                </div>
+              ))}
+            </div>
+          </details>
+        )}
         {onOpen && (
           <Button
-            className="min-h-11"
+            className="ml-auto min-h-11"
             size="sm"
             variant={chat.needsIntervention ? "default" : "outline"}
-            aria-label={`Abrir conversación de ${name}`}
-            onClick={() => onOpen(chat)}
+            aria-label={
+              first?.messageId
+                ? `Ver mensaje observado de ${name}`
+                : `Abrir conversación de ${name}`
+            }
+            onClick={() =>
+              first?.messageId ? onOpen(chat, first.messageId) : onOpen(chat)
+            }
           >
-            Abrir conversación <ArrowUpRight aria-hidden />
+            {first?.messageId ? "Ver mensaje observado" : "Abrir conversación"}
+            <ArrowUpRight aria-hidden />
           </Button>
         )}
       </div>
     </Card>
   );
 }
+
+const signalGroups = [
+  {
+    question: "¿Dónde falla el agente?",
+    filters: [
+      {
+        label: "Chats con observaciones",
+        matches: (chat: Conversation) =>
+          chat.messageEvaluations?.some(flaggedMessage),
+      },
+      {
+        label: "Tono negativo del agente",
+        matches: (chat: Conversation) => chat.evaluation.tone === "negative",
+      },
+    ],
+  },
+  {
+    question: "¿Quién necesita atención?",
+    filters: [
+      {
+        label: "Frustración",
+        matches: (chat: Conversation) => chat.evaluation.frustration,
+      },
+      {
+        label: "Sin resolver",
+        matches: (chat: Conversation) => chat.resolved === false,
+      },
+    ],
+  },
+  {
+    question: "¿Qué compra quedó pendiente?",
+    filters: [{ label: "Compra pendiente", matches: hasOpportunity }],
+  },
+];
 
 export function ReportView({
   report,
@@ -329,17 +428,24 @@ export function ReportView({
   auditId,
 }: {
   report: Report;
-  onSelectConversation?: (conversation: Conversation) => void;
+  onSelectConversation?: (
+    conversation: Conversation,
+    messageId?: string,
+  ) => void;
   // JSON del flujo auditado: habilita "Copiar flujo completo (con el nodo)".
   flowJson?: string | null;
   // id de la auditoría: habilita el export CSV del servidor por segmento.
   auditId?: string;
 }) {
+  const group = React.useId();
   const convs = report.conversations ?? [];
   const missingDetail = report.total > 0 && !convs.length;
   const batch = `${report.total} ${report.total === 1 ? "conversación" : "conversaciones"}`;
   const [segmentFilter, setSegmentFilter] =
     React.useState<ConversationSegment | null>(null);
+  const [signal, setSignal] = React.useState<
+    (typeof signalGroups)[number]["filters"][number] | null
+  >(null);
   const [downloading, setDownloading] = React.useState(false);
   const [limit, setLimit] = React.useState(12);
 
@@ -351,9 +457,6 @@ export function ReportView({
         .filter((s): s is ConversationSegment => !!s),
     ),
   );
-  const filteredConvs = segmentFilter
-    ? convs.filter((c) => c.evaluation.segment === segmentFilter)
-    : convs;
 
   async function handleCsv() {
     if (!auditId) return;
@@ -369,7 +472,19 @@ export function ReportView({
   const evaluated = convs.filter(
     (c) => c.score != null || !!c.evaluation.evaluatedAt,
   );
-  const legit = evaluated.filter((c) => !c.evaluation.isAdversarial);
+  const legit = evaluated.filter(
+    (c) => !c.evaluation.isAdversarial && !c.isDuplicate,
+  );
+  const hasIntentData = legit.some(
+    (c) => c.evaluation.rubric?.evidence != null,
+  );
+  const filteredConvs = signal
+    ? legit.filter(signal.matches)
+    : segmentFilter
+      ? convs.filter((c) => c.evaluation.segment === segmentFilter)
+      : convs;
+  const filterLabel =
+    signal?.label ?? (segmentFilter && SEGMENT_LABELS[segmentFilter]);
   const scored = legit.filter((c) => c.score != null);
   const avgScore =
     report.avgScore ??
@@ -382,6 +497,7 @@ export function ReportView({
     report.resolution?.resolved ??
     legit.filter((c) => c.resolved === true).length;
   const denominator =
+    report.resolution?.assessed ??
     report.resolution?.legitimate ??
     legit.filter((c) => c.resolved != null).length;
   const resolution = denominator
@@ -429,14 +545,6 @@ export function ReportView({
     ).length;
   const signals = [
     [
-      "Frustración detectada",
-      evaluated.filter((c) => c.evaluation.frustration).length,
-    ],
-    [
-      "Tono negativo",
-      evaluated.filter((c) => c.evaluation.tone === "negative").length,
-    ],
-    [
       "Fuera de alcance",
       evaluated.filter((c) => c.evaluation.scopeViolation).length,
     ],
@@ -470,13 +578,16 @@ export function ReportView({
   }
   const topics = [...topicCounts].sort((a, b) => b[1] - a[1]);
   const severity = report.risk?.bySeverity;
+  const uniqueConvs = convs.filter((chat) => !chat.isDuplicate);
   const vetoCount =
-    report.risk?.withVeto ?? convs.filter((c) => c.evaluation.hasVeto).length;
+    report.risk?.withVeto ??
+    uniqueConvs.filter((c) => c.evaluation.hasVeto).length;
   const needsReview =
     report.risk?.needsReview ??
-    convs.filter((c) => c.evaluation.requiereRevisionHumana).length;
+    uniqueConvs.filter((c) => c.evaluation.requiereRevisionHumana).length;
   const priority =
-    report.risk?.critical ?? convs.filter((c) => c.needsIntervention).length;
+    report.risk?.critical ??
+    uniqueConvs.filter((c) => c.needsIntervention).length;
   const ordered = [...filteredConvs].sort(
     (a, b) =>
       Number(!!b.needsIntervention) - Number(!!a.needsIntervention) ||
@@ -489,6 +600,7 @@ export function ReportView({
         <Card className="flex items-center justify-between gap-3 border-transparent bg-brand-ink p-5 text-white">
           <div>
             <h3 className="font-bold">Calidad promedio</h3>
+            <p className="text-xs text-white/80">Esta auditoría</p>
             <p className="mt-2 text-sm text-white/80">
               {missingDetail
                 ? batch
@@ -517,7 +629,7 @@ export function ReportView({
           value={resolution === null ? "—" : `${resolution}%`}
           sub={
             denominator
-              ? `${resolved} de ${denominator} sin ataques`
+              ? `${resolved} de ${denominator} evaluables`
               : missingDetail
                 ? "Sin detalle disponible"
                 : "Sin casos evaluables"
@@ -530,39 +642,111 @@ export function ReportView({
             {meanRating != null &&
               `Inferida por IA · ${meanRating.toFixed(1)}/5. `}
             Sin encuesta directa al cliente.
+            {rated.length < legit.length &&
+              ` Sin señal en ${legit.length - rated.length} de ${legit.length}.`}
           </p>
         </Card>
       </div>
+      {legit.length > 0 && (
+        <div className="space-y-2" role="group" aria-label="Filtrar por señal">
+          <div className="grid gap-3 md:grid-cols-3">
+            {signalGroups.map((group) => (
+              <Card className="space-y-2 p-3 shadow-none" key={group.question}>
+                <h3 className="px-1 text-base font-bold">{group.question}</h3>
+                {group.filters.map((item) => {
+                  const count = legit.filter(item.matches).length;
+                  const purchase = item.matches === hasOpportunity;
+                  const unknown = purchase && !hasIntentData;
+                  return (
+                    <React.Fragment key={item.label}>
+                      <button
+                        type="button"
+                        disabled={!count && signal !== item}
+                        aria-pressed={signal === item}
+                        className="flex min-h-11 w-full items-center justify-between gap-2 rounded-2xl bg-muted px-3 py-2 text-left text-sm font-semibold text-card-foreground enabled:hover:ring-1 enabled:hover:ring-brand-text focus-visible:outline-2 focus-visible:outline-ring aria-pressed:bg-secondary aria-pressed:text-secondary-foreground disabled:text-muted-foreground"
+                        onClick={() => {
+                          setSignal(signal === item ? null : item);
+                          setSegmentFilter(null);
+                          setLimit(12);
+                        }}
+                      >
+                        {item.label}
+                        <strong className="text-lg tabular-nums">
+                          {unknown ? "—" : count}
+                        </strong>
+                      </button>
+                      {purchase && (
+                        <p className="px-1 text-xs text-muted-foreground">
+                          {hasIntentData
+                            ? "Intención explícita de compra con un paso sin cerrar."
+                            : "Esta corrida no incluye evidencia de intención de compra."}
+                        </p>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </Card>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Filtros por chat evaluado. Se excluyen ataques y duplicados.
+          </p>
+        </div>
+      )}
+      {!!convs.length && (
+        <p className="text-sm text-muted-foreground">
+          <strong className="text-foreground">Rúbrica del lote</strong> ·{" "}
+          {priority} {priority === 1 ? "chat con alerta" : "chats con alerta"}
+          {vetoCount > 0 && ` · ${vetoCount} con veto`}
+          {needsReview > 0 && ` · ${needsReview} con revisión sugerida`}.
+          Asignaciones en Kanban.
+        </p>
+      )}
       <section className="space-y-3" aria-label="Conversaciones auditadas">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="flex items-center gap-2 text-xl font-bold tracking-tight">
-              <MessagesSquare aria-hidden className="size-5" />
+            <h3
+              aria-live="polite"
+              className="flex items-center gap-2 text-xl font-bold tracking-tight"
+            >
+              <MessagesSquare aria-hidden className="size-5 shrink-0" />
               {missingDetail
                 ? `Lote de ${batch}`
-                : `Hallazgos por conversación · ${convs.length}`}
+                : filterLabel
+                  ? `${filterLabel} · ${filteredConvs.length} de ${convs.length}`
+                  : `Hallazgos por conversación · ${convs.length}`}
             </h3>
-            {!!convs.length && (
-              <p className="mt-1 text-sm text-muted-foreground">
-                {priority} para revisar · {vetoCount} con veto · {needsReview}{" "}
-                para revisión humana
-              </p>
-            )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {(signal || segmentFilter) && (
+              <Button
+                variant="outline"
+                className="min-h-11"
+                onClick={() => {
+                  setSignal(null);
+                  setSegmentFilter(null);
+                  setLimit(12);
+                }}
+              >
+                Quitar filtro
+              </Button>
+            )}
             {!!presentSegments.length && (
               <select
                 aria-label="Filtrar por segmento"
                 className="h-11 max-w-full rounded-full border border-input bg-card px-4 text-sm font-semibold"
                 value={segmentFilter ?? ""}
                 onChange={(event) => {
+                  setSignal(null);
                   setSegmentFilter(
                     (event.target.value || null) as ConversationSegment | null,
                   );
                   setLimit(12);
                 }}
               >
-                <option value="">Todas ({convs.length})</option>
+                <option value="">
+                  {signal ? "Filtrar por segmento" : `Todas (${convs.length})`}
+                </option>
                 {presentSegments.map((seg) => (
                   <option key={seg} value={seg}>
                     {SEGMENT_LABELS[seg]} (
@@ -571,7 +755,7 @@ export function ReportView({
                 ))}
               </select>
             )}
-            {auditId && !!filteredConvs.length && (
+            {auditId && !signal && !!filteredConvs.length && (
               <Button
                 size="sm"
                 className="min-h-11"
@@ -596,7 +780,7 @@ export function ReportView({
             posterior a esta auditoría.
           </p>
         )}
-        {vetoCount > 0 && (
+        {filteredConvs.some((chat) => chat.evaluation.hasVeto) && (
           <div className="flex items-start gap-2 rounded-2xl bg-secondary px-4 py-3 text-sm font-medium text-secondary-foreground">
             <ShieldAlert aria-hidden className="size-5 shrink-0" />
             <p>
@@ -609,14 +793,14 @@ export function ReportView({
           <Card role="status" className="p-5 text-sm text-muted-foreground">
             {missingDetail
               ? "El reporte incluye el total del lote, pero falta el detalle de las conversaciones. Volvé a abrir la auditoría para consultarlo."
-              : segmentFilter
-                ? "Sin conversaciones en este segmento."
+              : signal || segmentFilter
+                ? "Sin conversaciones para este filtro."
                 : "Todavía no hay conversaciones evaluadas en esta auditoría."}
           </Card>
         ) : (
           <div
             className={cn(
-              "grid items-start gap-3",
+              "grid items-stretch gap-3",
               ordered.length > 1 && "lg:grid-cols-2",
             )}
           >
@@ -624,6 +808,7 @@ export function ReportView({
               <ConversationFinding
                 key={chat.id}
                 chat={chat}
+                group={group}
                 onOpen={onSelectConversation}
               />
             ))}

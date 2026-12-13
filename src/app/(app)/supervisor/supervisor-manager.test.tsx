@@ -274,3 +274,48 @@ it("señala el borrador del otro proyecto hasta descartarlo", () => {
   click("Cancelar");
   expect(screen.queryByRole("option", { name: /Borrador/ })).toBeNull();
 });
+
+it("abre el proyecto de la auditoría y guarda solo las preguntas elegidas", async () => {
+  render(<SupervisorManager initialProject="p2" />);
+  expect(screen.getByLabelText("Proyecto")).toHaveValue("p2");
+  click("Usar guía de Posventa");
+  expect(
+    screen.getByRole("checkbox", { name: "Satisfacción estimada" }),
+  ).toBeChecked();
+  expect(
+    screen.getByRole("checkbox", { name: "Políticas del negocio" }),
+  ).toBeChecked();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Tono" }));
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: "Oportunidades de venta" }),
+  );
+  click("Crear supervisor");
+  await screen.findByText(/Volvé a Nueva auditoría/);
+  expect(hooks.create).toHaveBeenCalledWith(
+    "p2",
+    expect.objectContaining({
+      defaultObjective: "soporte",
+      defaultEmphasis: [
+        "resolucion",
+        "frustracion",
+        "satisfaccion",
+        "escalacion",
+        "politica",
+        "upsell",
+      ],
+      knowledgeBase: null,
+      attachedData: null,
+    }),
+  );
+});
+
+it("evita guardar en el primer proyecto al abrir un destino sin acceso", () => {
+  render(<SupervisorManager initialProject="otro" />);
+  expect(screen.getByRole("alert")).toHaveTextContent("proyecto solicitado");
+  expect(
+    screen.getByRole("button", { name: "Nuevo supervisor" }),
+  ).toBeDisabled();
+  expect(hooks.supervisors).not.toHaveBeenCalledWith("p1");
+  changeProject("p2");
+  expect(screen.getByLabelText("Proyecto")).toHaveValue("p2");
+});

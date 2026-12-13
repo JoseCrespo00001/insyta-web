@@ -54,8 +54,10 @@ export default function LoginPage() {
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<LoginError | null>(null);
 
+  const [invited, setInvited] = React.useState(false);
   React.useEffect(() => {
     const url = new URL(window.location.href);
+    setInvited(url.searchParams.get("next") === "/invitacion");
     if (!url.searchParams.has("error")) return;
     setError({
       message:
@@ -152,7 +154,6 @@ export default function LoginPage() {
           ref={password}
           id="password"
           name="password"
-
           autoComplete="current-password"
           required
           readOnly={loading}
@@ -175,7 +176,10 @@ export default function LoginPage() {
         Iniciar sesión
       </SubmitButton>
       <p className={styles.register}>
-        ¿No tenés cuenta? <Link href="/register">Crear cuenta</Link>
+        ¿No tenés cuenta?{" "}
+        <Link href={invited ? "/register?next=/invitacion" : "/register"}>
+          Crear cuenta
+        </Link>
       </p>
     </form>
   );

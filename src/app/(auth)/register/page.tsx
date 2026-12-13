@@ -71,6 +71,16 @@ function registrationError(error: {
 
 export default function RegisterPage() {
   const router = useRouter();
+  const [destination, setDestination] = React.useState("/dashboard");
+  React.useEffect(() => {
+    if (
+      new URLSearchParams(window.location.search).get("next") === "/invitacion"
+    ) {
+      setDestination("/invitacion");
+    }
+  }, []);
+  const loginLink =
+    destination === "/invitacion" ? "/login?next=/invitacion" : "/login";
   const queryClient = useQueryClient();
   const name = React.useRef<HTMLInputElement>(null);
   const email = React.useRef<HTMLInputElement>(null);
@@ -125,7 +135,7 @@ export default function RegisterPage() {
         password: password.current.value,
         options: {
           data: { full_name: displayName },
-          emailRedirectTo: `${window.location.origin}/auth/callback?next=/dashboard`,
+          emailRedirectTo: `${window.location.origin}/auth/callback?next=${destination}`,
         },
       });
       if (authError) {
@@ -137,7 +147,7 @@ export default function RegisterPage() {
         } catch {
           // BootstrapGate vuelve a intentar al ingresar al área privada.
         }
-        router.replace("/dashboard");
+        router.replace(destination);
         router.refresh();
         return;
       } else {
@@ -170,6 +180,8 @@ export default function RegisterPage() {
           <strong className="break-words">{sentTo}</strong>. Abrilo en este
           navegador para activar tu cuenta. Si no lo ves, revisá la carpeta de
           spam.
+          {destination === "/invitacion" &&
+            " Después, volvé a abrir tu invitación al proyecto."}
         </p>
         <Button
           type="button"
@@ -181,7 +193,7 @@ export default function RegisterPage() {
           Usar otro correo
         </Button>
         <p className={styles.register}>
-          <Link href="/login">Volver a iniciar sesión</Link>
+          <Link href={loginLink}>Volver a iniciar sesión</Link>
         </p>
       </section>
     );
@@ -269,7 +281,7 @@ export default function RegisterPage() {
         Al registrarte aceptás los términos y la política de privacidad.
       </p>
       <p className={styles.register}>
-        ¿Ya tenés cuenta? <Link href="/login">Iniciá sesión</Link>
+        ¿Ya tenés cuenta? <Link href={loginLink}>Iniciá sesión</Link>
       </p>
     </form>
   );

@@ -1,5 +1,5 @@
 import { slugify } from "@/lib/format";
-import { createClient } from "@/utils/supabase/client";
+import { authHeader } from "@/lib/api";
 import type { Audit } from "./types";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -10,17 +10,11 @@ export async function downloadAuditServerCsv(
   auditId: string,
   segment?: string | null,
 ) {
-  const supabase = createClient();
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
   const qs = segment ? `?segment=${encodeURIComponent(segment)}` : "";
   const res = await fetch(
     `${API_URL}/api/v1/audits/${auditId}/export.csv${qs}`,
     {
-      headers: session?.access_token
-        ? { Authorization: `Bearer ${session.access_token}` }
-        : {},
+      headers: await authHeader(),
     },
   );
   if (!res.ok) throw new Error("No se pudo exportar el CSV");
@@ -34,16 +28,10 @@ export async function downloadAuditServerCsv(
 
 /** Descarga el CSV de todos los clientes del proyecto (perfil + reputación). */
 export async function downloadClientsCsv(projectId: string) {
-  const supabase = createClient();
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
   const res = await fetch(
     `${API_URL}/api/v1/projects/${projectId}/clients/export.csv`,
     {
-      headers: session?.access_token
-        ? { Authorization: `Bearer ${session.access_token}` }
-        : {},
+      headers: await authHeader(),
     },
   );
   if (!res.ok) throw new Error("No se pudo exportar el CSV de clientes");

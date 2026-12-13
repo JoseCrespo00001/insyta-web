@@ -5,6 +5,7 @@
  * `get_current_user` + RLS resolve the caller's org/projects. Base URL comes
  * from NEXT_PUBLIC_API_URL (local: http://localhost:8000; prod: Railway).
  */
+import { selectedOrganization } from "@/lib/auth/organization";
 import { createClient } from "@/utils/supabase/client";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -19,14 +20,26 @@ export class ApiError extends Error {
   }
 }
 
-async function authHeader(): Promise<Record<string, string>> {
+export async function authHeader(path = ""): Promise<Record<string, string>> {
   try {
     const supabase = createClient();
     const {
       data: { session },
     } = await supabase.auth.getSession();
     const token = session?.access_token;
-    return token ? { Authorization: `Bearer ${token}` } : {};
+    if (!token) return {};
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${token}`,
+    };
+    if (
+      session?.user?.id &&
+      path !== "/api/v1/auth/bootstrap" &&
+      path !== "/api/v1/invitations/accept"
+    ) {
+      const org = selectedOrganization(session.user.id);
+      if (org) headers["X-Insyta-Org"] = org;
+    }
+    return headers;
   } catch {
     return {};
   }
@@ -40,7 +53,7 @@ export async function apiFetch<T>(
     ...(options.body && !(options.body instanceof FormData)
       ? { "Content-Type": "application/json" }
       : {}),
-    ...(await authHeader()),
+    ...(await authHeader(path)),
     ...((options.headers as Record<string, string>) ?? {}),
   };
 

@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "@/lib/api";
+import type { Stage } from "./reviews";
 import type { ConversationEvaluation } from "@/lib/projects/types";
 
 // ── Conversations ─────────────────────────────────────────────────────────
@@ -31,13 +32,29 @@ export function useConversations(projectId: string) {
   });
 }
 
+export type GlobalReview = {
+  audit_id: string;
+  id: string;
+  stage: Stage;
+  version: number;
+  assignee_name: string | null;
+  can_move: boolean;
+  needs_intervention: boolean | null;
+  score: number | null;
+  topic: string | null;
+};
+
 export type GlobalUploadGroup = {
+  project_id?: string;
   id: string;
   project_name: string;
   filename: string;
   loaded_at: string;
   conversations: Array<{
     public_id: string;
+    platform?: string;
+    started_at?: string | null;
+    review?: GlobalReview | null;
     external_id: string;
     contact_name: string | null;
     preview: string | null;
@@ -52,6 +69,10 @@ export type GlobalUploadGroup = {
 export function useGlobalConversations() {
   return useQuery({
     queryKey: ["conversations", "all"],
+    // Al volver desde una auditoría, no mostrar un estado de revisión obsoleto.
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
+    staleTime: 0,
     queryFn: () => api.get<GlobalUploadGroup[]>("/api/v1/conversations"),
   });
 }

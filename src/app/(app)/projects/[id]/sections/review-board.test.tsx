@@ -1,0 +1,295 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import type { Board, ReviewCard } from "@/lib/queries/reviews";
+import type { Conversation } from "@/lib/projects/types";
+import { ReviewBoard } from "./review-board";
+
+vi.mock("@/utils/supabase/client", () => ({
+  createClient: () => ({
+    auth: { getSession: async () => ({ data: { session: null } }) },
+  }),
+}));
+
+const members = [
+  { id: "b", name: "Bruno" },
+  { id: "c", name: "Carla" },
+];
+const card: ReviewCard = {
+  id: "r1",
+  conversationId: "chat1",
+  assigneeId: "b",
+  stage: "todo",
+  version: 3,
+  started: false,
+  notes: [],
+  recoveries: [],
+};
+const board: Board = {
+  version: 5,
+  currentUserId: "b",
+  canDistribute: false,
+  reviewerIds: ["b", "c"],
+  members,
+  cards: [card],
+};
+const chat = {
+  id: "chat1",
+  contactName: "Lucía",
+  score: 28,
+  needsIntervention: true,
+  reason: "El plazo de devolución contradice la política aprobada.",
+  messageEvaluations: [
+    { messageId: "msg1", label: "error", note: "La política indica 30 días." },
+  ],
+} as Conversation;
+const base = "/api/v1/audits/a1/reviews";
+const response = (data: unknown, status = 200) =>
+  new Response(JSON.stringify(data), { status });
+function mount(initial: Board = board, openTeam = false) {
+  const request = vi.fn().mockResolvedValueOnce(response(initial));
+  vi.stubGlobal("fetch", request);
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <ReviewBoard auditId="a1" conversations={[chat]} openTeam={openTeam} />
+    </QueryClientProvider>,
+  );
+  return request;
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+it("reparte a los miembros seleccionados y muestra la asignación confirmada", async () => {
+  const request = mount({
+    ...board,
+    canDistribute: true,
+    reviewerIds: [],
+    cards: [{ ...card, assigneeId: null }],
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Repartir" }));
+  expect(
+    screen.getByRole("button", { name: "Confirmar reparto" }),
+  ).toBeDisabled();
+  for (const member of members)
+    fireEvent.click(screen.getByRole("checkbox", { name: member.name }));
+  request.mockResolvedValueOnce(
+    response({ ...board, canDistribute: true, version: 6 }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar reparto" }));
+  await screen.findByRole("combobox", { name: "Estado de Lucía" });
+  expect(request).toHaveBeenLastCalledWith(
+    expect.stringContaining(base + "/distribute"),
+    expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ version: 5, reviewerIds: ["b", "c"] }),
+    }),
+  );
+  fireEvent.change(screen.getByRole("textbox", { name: /Buscar chat/ }), {
+    target: { value: "bruno" },
+  });
+  expect(screen.getByText("Bruno")).toBeVisible();
+});
+
+it("conserva alerta y puntaje al cerrar por selector, y reabre con la versión nueva", async () => {
+  const request = mount();
+  const closed = { ...card, version: 4, started: true, stage: "done" };
+  request.mockResolvedValueOnce(
+    response({ ...board, version: 6, cards: [closed] }),
+  );
+  fireEvent.change(await screen.findByRole("combobox"), {
+    target: { value: "done" },
+  });
+  await screen.findByText("1 de 1 revisadas");
+  const column = within(screen.getByRole("region", { name: "Revisadas" }));
+  expect(column.getByText("Alerta")).toBeVisible();
+  expect(column.getByText("28")).toBeVisible();
+  request.mockResolvedValueOnce(response({ messages: [] }));
+  fireEvent.click(column.getByRole("button", { name: /Abrir revisión/ }));
+  await screen.findByText("Sin mensajes disponibles.");
+  request.mockResolvedValueOnce(
+    response({
+      ...board,
+      version: 7,
+      cards: [{ ...closed, stage: "doing", version: 5 }],
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Reabrir" }));
+  await screen.findByRole("button", { name: "Marcar revisada" });
+  expect(request).toHaveBeenLastCalledWith(
+    expect.stringContaining(base + "/r1"),
+    expect.objectContaining({
+      method: "PATCH",
+      body: JSON.stringify({ version: 4, stage: "doing" }),
+    }),
+  );
+});
+
+it("el lector puede anotar con evidencia de esta auditoría, pero no mover ni reasignar", async () => {
+  const other = { ...board, currentUserId: "c" };
+  const request = mount(other);
+  const open = await screen.findByRole("button", { name: /Abrir revisión/ });
+  expect(screen.queryByRole("combobox")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Repartir" })).toBeNull();
+  request.mockResolvedValueOnce(
+    response({
+      messages: [
+        {
+          public_id: "msg1",
+          role: "assistant",
+          content: "Tenés 90 días.",
+          note: "Otra auditoría",
+        },
+      ],
+    }),
+  );
+  fireEvent.click(open);
+  expect(await screen.findByText("Mensaje observado")).toBeVisible();
+  expect(screen.queryByText("Otra auditoría")).toBeNull();
+  expect(screen.queryByText("Pasar revisión")).toBeNull();
+  expect(screen.queryByText("Marcar revisada")).toBeNull();
+  const text = "Verificar con Ventas";
+  fireEvent.change(screen.getByRole("textbox", { name: "Nota interna" }), {
+    target: { value: text },
+  });
+  request.mockResolvedValueOnce(
+    response({
+      ...other,
+      version: 6,
+      cards: [{ ...card, version: 4, notes: [{ authorName: "Carla", text }] }],
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Agregar nota" }));
+  await screen.findByText("Carla");
+  expect(request).toHaveBeenLastCalledWith(
+    expect.stringContaining(base + "/r1/notes"),
+    expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ version: 3, text }),
+    }),
+  );
+  expect(screen.getByRole("textbox", { name: "Nota interna" })).toHaveValue("");
+});
+
+it("tras un 409 recarga la tarjeta, respeta el traspaso y no repite el cambio", async () => {
+  const request = mount();
+  const select = await screen.findByRole("combobox");
+  request
+    .mockResolvedValueOnce(response({ detail: "conflicto" }, 409))
+    .mockResolvedValueOnce(
+      response({
+        ...board,
+        version: 6,
+        cards: [{ ...card, assigneeId: "c", version: 4 }],
+      }),
+    );
+  fireEvent.change(select, { target: { value: "doing" } });
+  expect(await screen.findByRole("alert")).toHaveTextContent("Otra persona");
+  expect(screen.getByText("Carla")).toBeVisible();
+  expect(screen.queryByRole("combobox")).toBeNull();
+  expect(request).toHaveBeenCalledTimes(3);
+  fireEvent.click(screen.getByRole("button", { name: "Mis revisiones" }));
+  expect(screen.getByText("No hay coincidencias.")).toBeVisible();
+});
+
+it("el traspaso conserva la nota y retira controles al responsable anterior", async () => {
+  const request = mount();
+  request.mockResolvedValueOnce(response({ messages: [] }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: /Abrir revisión/ }),
+  );
+  await screen.findByText("Sin mensajes disponibles.");
+  fireEvent.click(screen.getByText("Pasar revisión"));
+  fireEvent.change(
+    screen.getByRole("combobox", { name: "Nuevo responsable" }),
+    { target: { value: "c" } },
+  );
+  request.mockResolvedValueOnce(
+    response({
+      ...board,
+      version: 6,
+      cards: [
+        {
+          ...card,
+          assigneeId: "c",
+          started: true,
+          version: 4,
+          notes: [{ text: "Nota previa", authorName: "Bruno" }],
+        },
+      ],
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar traspaso" }));
+  await screen.findByText("Nota previa");
+  await waitFor(() => expect(screen.queryByText("Marcar revisada")).toBeNull());
+  expect(request).toHaveBeenLastCalledWith(
+    expect.stringContaining(base + "/r1"),
+    expect.objectContaining({
+      method: "PATCH",
+      body: JSON.stringify({ version: 3, assigneeId: "c" }),
+    }),
+  );
+});
+
+it("mantiene el foco al saltar de columna, volver del detalle y limpiar filtros", async () => {
+  const request = mount();
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Ir a En revisión" }),
+  );
+  expect(screen.getByRole("region", { name: "En revisión" })).toHaveFocus();
+  request.mockResolvedValueOnce(response({ messages: [] }));
+  fireEvent.click(screen.getByRole("button", { name: /Abrir revisión/ }));
+  const back = screen.getByRole("button", { name: "Volver al Kanban" });
+  expect(back).toHaveFocus();
+  fireEvent.click(back);
+  expect(screen.getByRole("button", { name: /Abrir revisión/ })).toHaveFocus();
+  const search = screen.getByRole("textbox", {
+    name: "Buscar chat o responsable",
+  });
+  fireEvent.change(search, { target: { value: "sin chat" } });
+  fireEvent.click(screen.getByRole("button", { name: "Limpiar filtros" }));
+  expect(search).toHaveFocus();
+  expect(search).toHaveValue("");
+  expect(screen.getByRole("button", { name: /Abrir revisión/ })).toBeVisible();
+});
+
+it("abre el reparto solicitado, distingue homónimos y anticipa el reparto sin guardar", async () => {
+  const request = mount(
+    {
+      ...board,
+      canDistribute: true,
+      reviewerIds: [],
+      members: members.map((m) => ({ ...m, name: "Alex" })),
+      cards: [1, 2, 3].map((n) => ({
+        ...card,
+        id: "r" + n,
+        conversationId: "chat" + n,
+        assigneeId: null,
+      })),
+    },
+    true,
+  );
+  const second = await screen.findByRole("checkbox", { name: "Alex · c" });
+  const first = screen.getByRole("checkbox", { name: "Alex · b" });
+  fireEvent.click(second);
+  fireEvent.click(first);
+  expect(second.closest("label")).toHaveTextContent("2 por revisar");
+  expect(first.closest("label")).toHaveTextContent("1 por revisar");
+  expect(request).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  expect(screen.queryByText("Elegí revisores")).toBeNull();
+});
+
+it("no abre el selector de reparto a quien no tiene permiso", async () => {
+  mount(board, true);
+  expect(await screen.findByText(/Pedile a un administrador/)).toBeVisible();
+  expect(screen.queryByText("Confirmar reparto")).toBeNull();
+});

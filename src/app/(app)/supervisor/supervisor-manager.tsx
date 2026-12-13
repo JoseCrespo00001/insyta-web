@@ -3,7 +3,11 @@
 import * as React from "react";
 import Link from "next/link";
 import {
+  ArrowLeft,
   ArrowRight,
+  BookOpenCheck,
+  ClipboardCheck,
+  ScanSearch,
   FileJson,
   Pencil,
   Plus,
@@ -39,16 +43,8 @@ import {
   type Supervisor,
   type SupervisorInput,
 } from "@/lib/queries";
-import { EMPHASIS_OPTIONS } from "@/lib/projects/emphasis";
+import { EMPHASIS_OPTIONS, OBJECTIVES } from "@/lib/projects/emphasis";
 import { projectLabel } from "../improvements/links";
-
-const OBJECTIVES = [
-  { key: "leads", label: "Recaudar datos / Leads" },
-  { key: "ventas", label: "Vender / Conversión" },
-  { key: "awareness", label: "Que conozcan la marca" },
-  { key: "soporte", label: "Soporte / Atención" },
-  { key: "agendar", label: "Agendar / Reservar" },
-];
 
 type FormState = {
   name: string;
@@ -94,12 +90,20 @@ function fromSupervisor(s: Supervisor): FormState {
   };
 }
 
-export function SupervisorManager() {
+export function SupervisorManager({
+  initialProject,
+  onReturn,
+}: {
+  onReturn?: (savedId?: string) => void;
+  initialProject?: string;
+}) {
   const projectsQuery = useProjects();
   const projects = projectsQuery.data ?? [];
-  const [selectedId, setSelectedId] = React.useState("");
+  const [selectedId, setSelectedId] = React.useState(initialProject);
   const project =
-    projects.find((p) => p.publicId === selectedId) ?? projects[0];
+    selectedId === undefined
+      ? projects[0]
+      : projects.find((p) => p.publicId === selectedId);
   const projectId = project?.publicId ?? "";
   const selectedLabel = project ? projectLabel(project, projects) : "";
   // Keep the same project if a background refresh changes the list order.
@@ -112,6 +116,7 @@ export function SupervisorManager() {
   const flujos = flowsQuery.data;
   const [reading, setReading] = React.useState(false);
   const [fileError, setFileError] = React.useState("");
+  const [savedProject, setSavedProject] = React.useState("");
   const [saveError, setSaveError] = React.useState(false);
 
   // Cada proyecto conserva su borrador solo mientras esta pantalla esté abierta.
@@ -238,13 +243,17 @@ export function SupervisorManager() {
     }
     setSaveError(false);
     try {
-      if (editingId) {
-        await updateMut.mutateAsync({ id: editingId, ...toInput(form) });
-        toast.success("Supervisor actualizado.");
-      } else {
-        await createMut.mutateAsync(toInput(form));
-        toast.success("Supervisor creado.");
+      const saved = editingId
+        ? await updateMut.mutateAsync({ id: editingId, ...toInput(form) })
+        : await createMut.mutateAsync(toInput(form));
+      toast.success(
+        editingId ? "Supervisor actualizado." : "Supervisor creado.",
+      );
+      if (onReturn) {
+        onReturn(saved.id);
+        return;
       }
+      setSavedProject(projectId);
       closeDraft();
     } catch {
       setSaveError(true);
@@ -266,8 +275,8 @@ export function SupervisorManager() {
   const truncated = React.useMemo(
     () =>
       Object.values(form.attachedData).some((value) => {
-        // The worker slices pretty-printed JSON at 4,000 Unicode code points.
-        const text = JSON.stringify(value, null, 2);
+        // El evaluador limita cada JSON compacto a 4.000 caracteres Unicode.
+        const text = JSON.stringify(value);
         return text.length > 8000 || Array.from(text).length > 4000;
       }),
     [form.attachedData],
@@ -288,16 +297,34 @@ export function SupervisorManager() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6 [overflow-wrap:anywhere]">
+    <div className="mx-auto w-full max-w-7xl space-y-5 [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-end justify-between gap-4">
+        {onReturn && (
+          <Button
+            variant="outline"
+            autoFocus
+            disabled={busy}
+            onClick={() => {
+              if (
+                !draft ||
+                window.confirm(
+                  "¿Descartar este borrador y volver a la auditoría?",
+                )
+              )
+                onReturn();
+            }}
+          >
+            <ArrowLeft aria-hidden /> Volver a la auditoría
+          </Button>
+        )}
         <div className="max-w-xl space-y-1">
           <h1 className="text-3xl font-bold tracking-tight">Supervisores</h1>
           <p className={help}>
-            Definí qué respuestas revisar y con qué información contrastarlas en
-            cada proyecto.
+            Un supervisor revisa los chats de tu agente según las reglas de tu
+            negocio.
           </p>
         </div>
-        {project && (
+        {!!projects.length && (
           <div className="grid w-full items-end gap-3 sm:w-auto sm:grid-cols-[minmax(12rem,17rem)_auto]">
             <div className="grid gap-1">
               <Label htmlFor="supervisor-project">Proyecto</Label>
@@ -306,13 +333,23 @@ export function SupervisorManager() {
                 className="h-11 w-full min-w-0 truncate rounded-full border border-input bg-card px-3 text-sm"
                 value={projectId}
                 title={selectedLabel}
-                disabled={busy}
+                disabled={busy || !!onReturn}
                 onChange={(event) => {
-                  setSelectedId(event.target.value);
+                  const id = event.target.value;
+                  setSelectedId(id);
+                  const url = new URL(window.location.href);
+                  url.searchParams.set("project", id);
+                  window.history.replaceState(null, "", url);
+                  setSavedProject("");
                   setFileError("");
                   setSaveError(false);
                 }}
               >
+                {!project && (
+                  <option disabled value="">
+                    Elegí un proyecto
+                  </option>
+                )}
                 {projects.map((p) => (
                   <option key={p.publicId} value={p.publicId}>
                     {projectLabel(p, projects)}
@@ -323,7 +360,7 @@ export function SupervisorManager() {
             </div>
             <Button
               onClick={() => startDraft()}
-              disabled={!!draft || busy || !!supervisorsQuery.error}
+              disabled={!project || !!draft || busy || !!supervisorsQuery.error}
             >
               <Plus aria-hidden /> Nuevo supervisor
             </Button>
@@ -333,6 +370,11 @@ export function SupervisorManager() {
 
       {projectsQuery.isLoading ? (
         <p role="status">Cargando proyectos…</p>
+      ) : !project && projects.length > 0 ? (
+        <Card className="p-5" role="alert">
+          El proyecto solicitado no está disponible. Elegí otro proyecto para
+          continuar.
+        </Card>
       ) : !project ? (
         <Card className="space-y-3 p-6">
           <h2 className="text-xl font-bold">Primero creá un proyecto</h2>
@@ -353,19 +395,31 @@ export function SupervisorManager() {
       ) : draft ? (
         <Card key={projectId}>
           <CardContent className="space-y-5 p-4 sm:p-6">
-            <div>
+            <div className="rounded-card bg-brand-ink p-5 text-white">
               <h2 className="text-xl font-bold">
                 {editingId ? "Editar supervisor" : "Nuevo supervisor"} ·{" "}
                 {selectedLabel}
               </h2>
-              <p className={help}>
-                El borrador queda en esta pantalla hasta que lo guardes o
-                salgas. Guardar no inicia una auditoría.
-              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+                <span className="rounded-full bg-primary px-3 py-1 font-semibold text-primary-foreground">
+                  {form.defaultEmphasis.length} criterios destacados
+                </span>
+                <span className="rounded-full bg-white/10 px-3 py-1">
+                  {form.knowledgeBase.trim() ? "Con manual" : "Sin manual"}
+                </span>
+                <span className="rounded-full bg-white/10 px-3 py-1">
+                  {attachedKeys.length === 1
+                    ? "1 archivo"
+                    : `${attachedKeys.length} archivos`}
+                </span>
+                <span className="sm:ml-auto">
+                  Guardar no inicia una auditoría.
+                </span>
+              </div>
             </div>
             <fieldset
               disabled={busy}
-              className="grid min-w-0 gap-5 md:grid-cols-2"
+              className="grid min-w-0 gap-4 md:grid-cols-2 [&_input]:rounded-2xl [&_textarea]:rounded-2xl [&_button[role=combobox]]:rounded-2xl"
             >
               <div className="space-y-2">
                 <Label htmlFor="supervisor-name">Nombre</Label>
@@ -377,7 +431,8 @@ export function SupervisorManager() {
                   onChange={(e) =>
                     setForm((f) => ({ ...f, name: e.target.value }))
                   }
-                  placeholder="Ej. Consultas sobre envíos"
+                  className="min-h-11"
+                  placeholder="Ej. Posventa · Bot de Instagram"
                 />
               </div>
 
@@ -412,34 +467,44 @@ export function SupervisorManager() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="supervisor-manual">Manual de atención</Label>
+                <Label
+                  htmlFor="supervisor-manual"
+                  className="text-base font-bold"
+                >
+                  Manual de atención
+                </Label>
                 <p className={help}>
-                  Describí cómo debe responder el agente y cuándo tiene que
-                  pedir ayuda.
+                  ¿Qué puede prometer tu agente? Incluí el canal, las
+                  excepciones y cuándo debe derivar a una persona.
                 </p>
                 <Textarea
                   id="supervisor-manual"
-                  rows={4}
+                  rows={6}
                   value={form.knowledgeBase}
                   onChange={(e) =>
                     setForm((f) => ({ ...f, knowledgeBase: e.target.value }))
                   }
-                  placeholder="Qué vende, tono de marca, políticas (envíos, devoluciones), info clave…"
+                  placeholder={
+                    "Agente y canal…\nTono y trato esperado…\nReglas de precios, envíos o cambios…\nCuándo derivar y a quién…\nFuente, sucursal y fecha de vigencia…"
+                  }
                 />
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="supervisor-files">Fuentes de referencia</Label>
+                <Label
+                  htmlFor="supervisor-files"
+                  className="text-base font-bold"
+                >
+                  Fuentes de referencia
+                </Label>
                 <p className={help}>
-                  Adjuntá datos aprobados y vigentes para este proyecto. Usá{" "}
-                  <code>precios.json</code> solo para importes y otro archivo
-                  para stock, horarios o condiciones. Evitá claves y datos
-                  personales.
+                  Usá <code>precios.json</code> para importes y otro archivo
+                  para stock, turnos o cobertura. Adjuntá solo datos aprobados y
+                  vigentes.
                 </p>
                 <p className={help}>
-                  El modelo recibe hasta los primeros 4.000 caracteres de cada
-                  fuente en formato JSON con sangría. Registrá el origen y la
-                  vigencia de los datos en el manual.
+                  El modelo recibe hasta 4.000 caracteres por archivo. Evitá
+                  claves y datos personales.
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
                   {attachedKeys.map((k) => (
@@ -491,7 +556,7 @@ export function SupervisorManager() {
                 )}
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2 md:col-span-2 md:grid md:grid-cols-[1fr_2fr] md:items-end md:gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="supervisor-objective">
                     Objetivo de la auditoría
@@ -509,7 +574,9 @@ export function SupervisorManager() {
                       <SelectValue placeholder="Ninguno" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="none">Ninguno</SelectItem>
+                      <SelectItem value="none">
+                        Sin objetivo específico
+                      </SelectItem>
                       {OBJECTIVES.map((o) => (
                         <SelectItem key={o.key} value={o.key}>
                           {o.label}
@@ -518,25 +585,42 @@ export function SupervisorManager() {
                     </SelectContent>
                   </Select>
                 </div>
+                <p className="rounded-2xl bg-muted/60 px-4 py-3 text-sm">
+                  {form.knowledgeBase.trim() ||
+                  attachedKeys.length ||
+                  form.flujoId
+                    ? "Elegí qué observar con más atención. Podés ajustar estos criterios en cada auditoría."
+                    : "Podés revisar la experiencia del cliente. Para contrastar una promesa, agregá la política o el dato que la respalda."}
+                </p>
               </div>
-
-              <div className="space-y-2">
-                <p className="text-sm font-medium">Aspectos a revisar</p>
-                <div className="flex flex-wrap gap-3">
+              <fieldset className="min-w-0 space-y-2 md:col-span-2">
+                <legend className="font-bold">Aspectos a revisar</legend>
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                   {EMPHASIS_OPTIONS.map((opt) => (
                     <label
                       key={opt.key}
-                      className="flex min-h-11 items-center gap-2 text-sm"
+                      className="flex cursor-pointer items-start gap-3 rounded-2xl border p-3 text-sm has-[[data-state=checked]]:border-transparent has-[[data-state=checked]]:bg-secondary has-[[data-state=checked]]:text-secondary-foreground focus-within:ring-2 focus-within:ring-ring"
                     >
                       <Checkbox
+                        className="mt-0.5 size-5 shrink-0 border-current"
+                        aria-label={opt.label}
+                        aria-describedby={`criterion-${opt.key}`}
                         checked={form.defaultEmphasis.includes(opt.key)}
                         onCheckedChange={() => toggleEmphasis(opt.key)}
                       />
-                      {opt.label}
+                      <span>
+                        <strong>{opt.label}</strong>
+                        <span
+                          id={`criterion-${opt.key}`}
+                          className="mt-0.5 block"
+                        >
+                          {opt.question}
+                        </span>
+                      </span>
                     </label>
                   ))}
                 </div>
-              </div>
+              </fieldset>
 
               <div className="space-y-2 md:col-span-2">
                 <Label htmlFor="supervisor-criteria">
@@ -563,10 +647,15 @@ export function SupervisorManager() {
                 intentar. Conservamos tu borrador.
               </p>
             )}
-            <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
+            <div className="sticky bottom-0 z-10 flex flex-wrap justify-end gap-2 border-t bg-card py-3">
               <Button variant="ghost" onClick={closeDraft} disabled={busy}>
                 Cancelar
               </Button>
+              {onReturn && (
+                <p className="mr-auto self-center text-sm">
+                  Al guardar, volvés a la auditoría con este supervisor.
+                </p>
+              )}
               <Button
                 onClick={save}
                 disabled={busy || !form.name.trim()}
@@ -583,6 +672,15 @@ export function SupervisorManager() {
         </Card>
       ) : (
         <>
+          {savedProject === projectId && initialProject === projectId && (
+            <p
+              role="status"
+              className="rounded-2xl bg-secondary p-4 font-semibold text-secondary-foreground"
+            >
+              Supervisor guardado. Volvé a Nueva auditoría y actualizá la lista
+              de supervisores.
+            </p>
+          )}
           {supervisorsQuery.isLoading ? (
             <p role="status">Cargando supervisores…</p>
           ) : (
@@ -629,6 +727,15 @@ export function SupervisorManager() {
                         <span className={help}>Sin archivos de referencia</span>
                       )}
                     </div>
+                    <p className={help}>
+                      {s.defaultEmphasis
+                        ?.map(
+                          (key) =>
+                            EMPHASIS_OPTIONS.find((opt) => opt.key === key)
+                              ?.label ?? key,
+                        )
+                        .join(" · ") || "Sin énfasis adicional"}
+                    </p>
                     <Button
                       className="mt-auto self-start"
                       variant="outline"
@@ -644,6 +751,35 @@ export function SupervisorManager() {
             )
           )}
 
+          <section
+            aria-label="Cómo funciona el supervisor"
+            className="grid gap-3 md:grid-cols-3"
+          >
+            <Card className="space-y-2 border-transparent bg-brand-ink p-5 text-white">
+              <BookOpenCheck className="size-6 text-primary" aria-hidden />
+              <h2 className="text-lg font-bold">Reglas del agente</h2>
+              <p className="text-sm text-white/85">
+                Definí un supervisor por canal o política. Vinculá el flujo del
+                bot y el manual vigente.
+              </p>
+            </Card>
+            <Card className="space-y-2 border-transparent bg-secondary p-5 text-secondary-foreground">
+              <ScanSearch className="size-6" aria-hidden />
+              <h2 className="text-lg font-bold">Señales del cliente</h2>
+              <p className="text-sm">
+                Revisá si la respuesta resolvió el pedido, si hubo frustración o
+                si quedó una compra pendiente.
+              </p>
+            </Card>
+            <Card className="space-y-2 border-transparent bg-primary p-5 text-primary-foreground">
+              <ClipboardCheck className="size-6" aria-hidden />
+              <h2 className="text-lg font-bold">Revisión del equipo</h2>
+              <p className="text-sm">
+                Contrastá cada hallazgo con el mensaje y la política. Usá el
+                Kanban para asignar el seguimiento.
+              </p>
+            </Card>
+          </section>
           <section aria-labelledby="industry-guides" className="space-y-3">
             <h2 id="industry-guides" className="text-xl font-bold">
               {supervisors.length
@@ -654,7 +790,7 @@ export function SupervisorManager() {
               Cada guía propone preguntas y criterios editables. Los ejemplos
               son ficticios y quedan fuera de tus fuentes.
             </p>
-            <div className="grid gap-4 md:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               {guides.map((guide) => (
                 <Card key={guide.title} className="flex flex-col gap-3 p-5">
                   <div className={controls}>
@@ -664,9 +800,7 @@ export function SupervisorManager() {
                     <h3 className="text-lg font-bold">{guide.title}</h3>
                   </div>
                   <p className="font-semibold">{guide.question}</p>
-                  <p className={help}>
-                    <strong>Fuente sugerida.</strong> {guide.source}
-                  </p>
+                  <p className={help}>{guide.source}</p>
                   <details className="mb-1 text-sm">
                     <summary className="cursor-pointer py-3 font-semibold">
                       Ver ejemplo y criterio
@@ -693,31 +827,28 @@ export function SupervisorManager() {
               ))}
             </div>
           </section>
-          <Card className="grid items-center gap-4 p-5 lg:grid-cols-[1fr_auto]">
-            <div className="space-y-2">
-              <h2 className="text-xl font-bold">Del supervisor al reporte</h2>
-              <p className={help}>
-                En {selectedLabel}, seleccioná conversaciones y pulsá Auditar.
-                Elegí el supervisor en Nueva auditoría y revisá el flujo, el
-                objetivo y las instrucciones antes de confirmar el envío.
-              </p>
-              <p className={help}>
-                En Auditorías, abrí el reporte. Si hay casos que requieren
-                intervención, revisá el mensaje observado y contrastalo con la
-                fuente vigente.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2 lg:flex-col">
-              <Button asChild variant="secondary">
-                <Link href={base + "?tab=conversaciones"}>
-                  Elegir conversaciones <ArrowRight aria-hidden />
-                </Link>
-              </Button>
-              <Button asChild variant="outline">
-                <Link href={base + "?tab=auditorias"}>Ver auditorías</Link>
-              </Button>
-            </div>
-          </Card>
+          {!onReturn && (
+            <Card className="grid items-center gap-4 p-5 lg:grid-cols-[1fr_auto]">
+              <div className="space-y-2">
+                <h2 className="text-xl font-bold">Del supervisor al reporte</h2>
+                <p className={help}>
+                  En {selectedLabel}, seleccioná conversaciones y pulsá Auditar.
+                  Elegí el supervisor y confirmá el envío al proveedor. Después,
+                  abrí el reporte o el Kanban.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2 lg:flex-col">
+                <Button asChild variant="secondary">
+                  <Link href={base + "?tab=conversaciones"}>
+                    Elegir conversaciones <ArrowRight aria-hidden />
+                  </Link>
+                </Button>
+                <Button asChild variant="outline">
+                  <Link href={base + "?tab=auditorias"}>Ver auditorías</Link>
+                </Button>
+              </div>
+            </Card>
+          )}
         </>
       )}
     </div>

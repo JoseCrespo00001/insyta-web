@@ -9,9 +9,14 @@ export const metadata: Metadata = {
 export default async function PerfilPage({
   searchParams,
 }: {
-  searchParams: Promise<{ section?: string }>;
+  searchParams: Promise<{ section?: string; project?: string }>;
 }) {
   // ?section=extensiones abre directo la sección de API keys (CTA del 402).
-  const { section } = await searchParams;
-  return <PerfilView initialSection={section} />;
+  const { section, project } = await searchParams;
+  return (
+    <PerfilView
+      initialSection={section}
+      initialProject={typeof project === "string" ? project : undefined}
+    />
+  );
 }

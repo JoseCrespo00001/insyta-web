@@ -188,3 +188,22 @@ it("reintenta después de un fallo de red sin perder el formulario", async () =>
   ).toBeVisible();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
+
+it("preserva el regreso a una invitación sin reenviar el secreto al registro", async () => {
+  window.history.replaceState(null, "", "/register?next=/invitacion");
+  try {
+    signUp.mockResolvedValue(confirmed);
+    const { form } = fill();
+    expect(screen.getByRole("link", { name: "Iniciá sesión" })).toHaveAttribute(
+      "href",
+      "/login?next=/invitacion",
+    );
+    fireEvent.submit(form);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/invitacion"));
+    expect(signUp.mock.calls[0][0].options.emailRedirectTo).toBe(
+      window.location.origin + "/auth/callback?next=/invitacion",
+    );
+  } finally {
+    window.history.replaceState(null, "", "/");
+  }
+});

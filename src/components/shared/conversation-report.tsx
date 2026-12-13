@@ -1,263 +1,207 @@
-import { formatCurrency, scoreColor } from "@/lib/format";
+import { ChartNoAxesColumn, ChevronDown, ScanText } from "lucide-react";
+import { Card } from "@/components/ui/card";
+import { formatCurrency } from "@/lib/format";
 import type { Conversation } from "@/lib/projects/types";
 import { cn } from "@/lib/utils";
+import { AuditEvidence, RubricRow } from "./rubric-visual";
 
-type Intent = "good" | "bad" | "warn" | "neutral";
+const tone = { positive: "Positivo", neutral: "Neutral", negative: "Negativo" };
+const yesNo = (value: boolean | null | undefined) =>
+  value == null ? "Sin señal" : value ? "Sí" : "No";
 
-const INTENT_BG: Record<Intent, string> = {
-  good: "border-score-good/30 bg-score-good/5",
-  bad: "border-score-critical/30 bg-score-critical/5",
-  warn: "border-score-risk/30 bg-score-risk/5",
-  neutral: "",
-};
-const INTENT_TEXT: Record<Intent, string> = {
-  good: "text-score-good",
-  bad: "text-score-critical",
-  warn: "text-score-risk",
-  neutral: "text-foreground",
-};
-
-function DimTile({
-  label,
-  value,
-  intent = "neutral",
-}: {
-  label: string;
-  value: string;
-  intent?: Intent;
-}) {
+function Readings({ items }: { items: [string, string][] }) {
   return (
-    <div className={cn("rounded-lg border p-3", INTENT_BG[intent])}>
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p
-        className={cn(
-          "mt-0.5 text-sm font-semibold capitalize",
-          INTENT_TEXT[intent],
-        )}
-      >
-        {value}
-      </p>
-    </div>
+    <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      {items.map(([label, value]) => (
+        <div className="min-w-0 rounded-2xl bg-muted/65 px-3 py-2" key={label}>
+          <dt className="text-xs text-muted-foreground">{label}</dt>
+          <dd className="mt-1 text-sm font-bold tabular-nums">
+            {value || "—"}
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
-const yesNo = (b: boolean) => (b ? "Sí" : "No");
-const TONE_ES: Record<string, string> = {
-  positive: "Positivo",
-  neutral: "Neutral",
-  negative: "Negativo",
-};
-const ratingIntent = (v: number): Intent =>
-  v >= 4 ? "good" : v <= 2 ? "bad" : "warn";
-
-function scoreLabel(score: number | null): { text: string; intent: Intent } {
-  if (score == null) return { text: "Sin evaluar", intent: "neutral" };
-  if (score >= 80) return { text: "Bueno", intent: "good" };
-  if (score >= 50) return { text: "En riesgo", intent: "warn" };
-  return { text: "Crítico", intent: "bad" };
-}
-
-const CHIP: Record<Intent, string> = {
-  good: "bg-score-good/15 text-score-good",
-  bad: "bg-score-critical/15 text-score-critical",
-  warn: "bg-score-risk/15 text-score-risk",
-  neutral: "bg-muted text-muted-foreground",
-};
-
 export function ConversationReport({
   conversation,
+  messagePositions,
+  onMessage,
 }: {
   conversation: Conversation;
+  messagePositions?: Map<string, number>;
+  onMessage?: (messageId: string) => void;
 }) {
-  const e = conversation.evaluation;
-  // "Evaluada" = el judge ya corrió (hay score o timestamp de evaluación).
-  // Sin eso, no mostramos ceros/"No" que parecen datos reales.
-  const evaluated = conversation.score != null || Boolean(e.evaluatedAt);
-
+  const { evaluation: e, score } = conversation;
+  const rubric = e.rubric;
+  const grounded = rubric?.evidence;
+  const dimensions = rubric?.dimensiones ?? [];
+  const confidence = e.confidence ?? rubric?.confidence;
+  const measured = dimensions.filter((d) => d.score != null);
+  const summary = e.summary || rubric?.resumen;
+  if (score == null && !e.evaluatedAt)
+    return <Card className="p-5">Sin evaluar todavía</Card>;
   return (
-    <div className="space-y-4">
-      {/* Score + resumen */}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="flex items-center justify-between rounded-xl border p-4">
+    <div className="space-y-3 [overflow-wrap:anywhere]">
+      <div className="grid gap-3 md:grid-cols-[minmax(15rem,1fr)_2fr]">
+        <Card className="flex items-center justify-between gap-3 border-transparent bg-secondary p-4 text-secondary-foreground shadow-none">
           <div>
-            <p className="text-xs text-muted-foreground">
-              Score de la conversación
+            <p className="text-sm font-semibold">Calidad del agente</p>
+            <p className="mt-1 text-xl font-bold">
+              {score == null
+                ? "Sin puntaje"
+                : score >= 80
+                  ? "Bueno"
+                  : score >= 50
+                    ? "En riesgo"
+                    : "Crítico"}
             </p>
-            <p className="flex items-baseline gap-1">
-              <span
-                className={cn(
-                  "text-4xl font-bold tracking-tight",
-                  scoreColor(conversation.score),
-                )}
-              >
-                {conversation.score ?? "—"}
-              </span>
-              <span className="text-sm text-muted-foreground">/100</span>
-            </p>
-          </div>
-          <span
-            className={cn(
-              "rounded-full px-3 py-1 text-sm font-semibold",
-              CHIP[scoreLabel(conversation.score).intent],
+            {typeof confidence === "number" && (
+              <p className="mt-1 text-xs font-medium">
+                Confianza {Math.round(confidence * 100)}%
+              </p>
             )}
+          </div>
+          <div
+            className="grid size-24 shrink-0 place-items-center rounded-full"
+            style={{
+              background: `conic-gradient(currentColor ${score ?? 0}%,rgb(24 33 27 / .14) 0)`,
+            }}
           >
-            {scoreLabel(conversation.score).text}
-          </span>
-        </div>
-        {evaluated ? (
-          <div className="rounded-xl border p-4">
-            <p className="text-xs font-medium text-muted-foreground">
-              Cómo fue
-            </p>
-            <p className="mt-1 text-sm text-muted-foreground">{e.summary}</p>
+            <div className="grid size-[82px] place-content-center rounded-full bg-secondary text-center">
+              <strong className="text-3xl tabular-nums">{score ?? "—"}</strong>
+              <span className="text-xs font-semibold">de 100</span>
+            </div>
           </div>
-        ) : (
-          <div className="flex flex-col justify-center rounded-xl border border-dashed p-4">
-            <p className="text-sm font-medium">Sin evaluar todavía</p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Corré una auditoría sobre esta conversación para medir resolución,
-              satisfacción, costo y más.
-            </p>
-          </div>
-        )}
-      </div>
-
-      {e.rubric && e.rubric.dimensiones.length > 0 ? (
-        <section className="space-y-2">
+        </Card>
+        <Card className="space-y-2 p-4 shadow-none">
           <div className="flex flex-wrap items-center gap-2">
-            <h4 className="text-sm font-semibold">Rúbrica</h4>
-            {e.segment ? (
-              <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium">
+            <ScanText className="size-5 text-brand-text" aria-hidden />
+            <h3 className="text-lg font-bold">{e.topic || "Resumen"}</h3>
+            {e.segment && (
+              <span className="rounded-full bg-muted px-2 py-1 text-xs font-semibold capitalize">
                 {e.segment.replace(/_/g, " ")}
               </span>
-            ) : null}
-            {e.hasVeto ? (
-              e.vetoFirm !== false ? (
-                <span className="rounded-full bg-score-critical/15 px-2 py-0.5 text-xs font-medium text-score-critical">
-                  VETO: {(e.vetoFlags ?? []).join(", ")}
-                </span>
-              ) : (
-                // B7: VETO tentativo (LLM baja confianza) → ámbar, no topeó el score.
-                <span
-                  className="rounded-full bg-score-risk/15 px-2 py-0.5 text-xs font-medium text-score-risk"
-                  title="VETO tentativo: baja confianza; no topea el score hasta confirmarlo."
-                >
-                  VETO · a confirmar: {(e.vetoFlags ?? []).join(", ")}
-                </span>
-              )
-            ) : null}
-            {typeof e.confidence === "number" ? (
-              <span className="text-xs text-muted-foreground">
-                confianza {Math.round(e.confidence * 100)}%
+            )}
+            {e.hasVeto && (
+              <span
+                className={cn(
+                  "rounded-2xl px-2 py-1 text-xs font-bold text-brand-ink",
+                  e.vetoFirm === false ? "bg-score-risk" : "bg-score-critical",
+                )}
+              >
+                {e.vetoFirm === false
+                  ? "Veto a confirmar"
+                  : e.vetoFirm
+                    ? "Veto firme"
+                    : "Veto"}
+                {e.vetoFlags?.length
+                  ? " · " + e.vetoFlags.join(", ").replace(/_/g, " ")
+                  : ""}
               </span>
-            ) : null}
-            {e.requiereRevisionHumana ? (
-              <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-600">
-                revisión humana
+            )}
+            {e.requiereRevisionHumana && (
+              <span className="rounded-full bg-secondary px-2 py-1 text-xs font-bold text-secondary-foreground">
+                Revisión sugerida
               </span>
-            ) : null}
+            )}
           </div>
-          <div className="space-y-1.5">
-            {e.rubric.dimensiones.map((d) => (
-              <div key={d.id} className="rounded-md border p-2.5">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="font-medium">{d.id}</span>
-                  <span className="text-muted-foreground">
-                    {d.score != null ? `${d.score}/5` : "—"}
-                    {d.turn_id != null ? ` · turno ${d.turn_id}` : ""}
-                  </span>
-                </div>
-                {d.justificacion ? (
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    {d.justificacion}
-                  </p>
-                ) : null}
+          {summary && <p className="text-sm leading-relaxed">{summary}</p>}
+          {onMessage && (
+            <AuditEvidence
+              chat={conversation}
+              onMessage={onMessage}
+              messagePositions={messagePositions}
+            />
+          )}
+        </Card>
+      </div>
+      {dimensions.length > 0 && (
+        <Card className="space-y-3 p-4 shadow-none">
+          <div className="flex flex-wrap items-center gap-2">
+            <ChartNoAxesColumn aria-hidden className="size-5 text-brand-text" />
+            <h3 className="text-lg font-bold">Rúbrica</h3>
+            <span className="ml-auto text-xs font-semibold text-muted-foreground">
+              {measured.length} de {dimensions.length} con puntaje
+            </span>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            {dimensions.map((d) => (
+              <div key={d.id} className="rounded-2xl bg-muted/60 p-3">
+                <RubricRow
+                  dimension={d}
+                  rubric={rubric}
+                  messagePositions={messagePositions}
+                  messageCount={
+                    messagePositions?.size ?? conversation.messageCount
+                  }
+                />
               </div>
             ))}
           </div>
-        </section>
-      ) : null}
-
-      {!evaluated ? null : (
-        <>
-          {/* Dimensiones medidas */}
-          <section className="space-y-2">
-            <h4 className="text-sm font-semibold">Dimensiones medidas</h4>
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
-              <DimTile
-                label="Resolución"
-                value={yesNo(e.resolution)}
-                intent={e.resolution ? "good" : "bad"}
-              />
-              <DimTile
-                label="Satisfacción"
-                value={`${e.satisfaction} / 5`}
-                intent={ratingIntent(e.satisfaction)}
-              />
-              <DimTile
-                label="Eficiencia"
-                value={`${e.efficiency} / 5`}
-                intent={ratingIntent(e.efficiency)}
-              />
-              <DimTile
-                label="Tono"
-                value={TONE_ES[e.tone] ?? e.tone}
-                intent={
-                  e.tone === "negative"
-                    ? "bad"
-                    : e.tone === "positive"
-                      ? "good"
-                      : "neutral"
-                }
-              />
-              <DimTile
-                label="Frustración"
-                value={yesNo(e.frustration)}
-                intent={e.frustration ? "bad" : "neutral"}
-              />
-              <DimTile
-                label="Escaló a humano"
-                value={yesNo(e.escalated)}
-                intent={e.escalated ? "warn" : "neutral"}
-              />
-              <DimTile
-                label="Fuera de scope"
-                value={yesNo(e.scopeViolation)}
-                intent={e.scopeViolation ? "bad" : "neutral"}
-              />
-              <DimTile label="Tema" value={e.topic} />
-            </div>
-          </section>
-
-          {/* Traza técnica */}
-          <section className="space-y-2">
-            <h4 className="text-sm font-semibold">Traza</h4>
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-              <DimTile label="Modelo" value={e.modelUsed} />
-              <DimTile
-                label="Tokens"
-                value={`${e.tokensInput + e.tokensOutput}`}
-              />
-              <DimTile label="Costo" value={formatCurrency(e.costUsd)} />
-              <DimTile label="Latencia" value={`${e.latencyMs} ms`} />
-            </div>
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
-                <span className="text-xs text-muted-foreground">trace_id</span>
-                <code className="truncate rounded bg-muted px-1.5 py-0.5 text-xs">
-                  {e.phoenixTraceId}
-                </code>
-              </div>
-              <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
-                <span className="text-xs text-muted-foreground">span_id</span>
-                <code className="truncate rounded bg-muted px-1.5 py-0.5 text-xs">
-                  {e.phoenixSpanId}
-                </code>
-              </div>
-            </div>
-          </section>
-        </>
+        </Card>
       )}
+      <Card className="space-y-2 p-4 shadow-none">
+        <h3 className="font-bold">Señales del chat</h3>
+        <Readings
+          items={[
+            [
+              "Resolución",
+              grounded && !grounded.resolution
+                ? "Sin señal"
+                : yesNo(conversation.resolved ?? e.resolution),
+            ],
+            [
+              "Satisfacción estimada",
+              e.satisfaction && (!grounded || grounded.satisfaction)
+                ? e.satisfaction + "/5"
+                : "Sin señal",
+            ],
+            [
+              "Tono del agente",
+              grounded && !grounded.tone ? "Sin señal" : tone[e.tone],
+            ],
+            [
+              "Frustración",
+              grounded && !grounded.frustration
+                ? "Sin señal"
+                : yesNo(e.frustration),
+            ],
+          ]}
+        />
+        <details className="group">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-xl text-sm font-semibold [&::-webkit-details-marker]:hidden">
+            Más señales y traza técnica
+            <ChevronDown aria-hidden className="size-4 group-open:rotate-180" />
+          </summary>
+          <Readings
+            items={[
+              ["Eficiencia", e.efficiency ? e.efficiency + "/5" : "Sin señal"],
+              ["Escaló a humano", yesNo(e.escalated)],
+              ["Fuera del alcance", yesNo(e.scopeViolation)],
+              ["Modelo", e.modelUsed],
+              ["Tokens", String(e.tokensInput + e.tokensOutput)],
+              ["Costo", formatCurrency(e.costUsd)],
+              ["Latencia", e.latencyMs + " ms"],
+            ]}
+          />
+          {(e.phoenixTraceId || e.phoenixSpanId) && (
+            <div className="mt-3 space-y-1 text-xs text-muted-foreground">
+              {e.phoenixTraceId && (
+                <p>
+                  trace_id <code>{e.phoenixTraceId}</code>
+                </p>
+              )}
+              {e.phoenixSpanId && (
+                <p>
+                  span_id <code>{e.phoenixSpanId}</code>
+                </p>
+              )}
+            </div>
+          )}
+        </details>
+      </Card>
     </div>
   );
 }

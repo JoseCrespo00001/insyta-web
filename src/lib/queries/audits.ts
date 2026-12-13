@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 
 // ── Audits ────────────────────────────────────────────────────────────────
 export type AuditPayload = {
@@ -12,6 +12,7 @@ export type AuditPayload = {
   flujoId?: string;
   supervisorId?: string;
   conversationIds: string[];
+  reviewerIds?: string[];
   emphasis: string[];
   freeText: string;
 };
@@ -44,6 +45,7 @@ export type AuditDto = {
     resolution?: {
       resolved: number;
       legitimate: number;
+      assessed?: number;
       pct: number | null;
     } | null;
     failing: unknown[];
@@ -75,6 +77,15 @@ export function useCreateAudit(projectId: string) {
         payload,
       ),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["audits", projectId] }),
+    onError: (error, payload) => {
+      if (!(error instanceof ApiError)) return;
+      if (error.status === 402)
+        void qc.invalidateQueries({ queryKey: ["llm-keys"] });
+      if (payload.reviewerIds?.length && [403, 404, 422].includes(error.status))
+        void qc.invalidateQueries({
+          queryKey: ["project-reviewers", projectId],
+        });
+    },
   });
 }
 

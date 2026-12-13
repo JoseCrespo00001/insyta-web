@@ -3,10 +3,16 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import DashboardPage from "./page";
 
-const { query } = vi.hoisted(() => ({ query: vi.fn() }));
-vi.mock("@/lib/queries", () => ({ useDashboard: query }));
+const { query, identity } = vi.hoisted(() => ({
+  query: vi.fn(),
+  identity: vi.fn(() => ({ data: { role: "owner" } })),
+}));
+vi.mock("@/lib/queries", () => ({
+  useDashboard: query,
+  useMe: identity,
+}));
 
-afterEach(() => vi.resetAllMocks());
+afterEach(() => vi.clearAllMocks());
 
 const overview = {
   conversationsEvaluated: 0,
@@ -102,5 +108,45 @@ it("mantiene el denominador de satisfacción y explica el origen de los indicado
   expect(screen.queryByText("Clientes potenciales")).not.toBeInTheDocument();
   expect(screen.getByText("de 100").parentElement).toHaveTextContent(
     /^0\s*de 100$/,
+  );
+});
+
+it("calcula satisfacción solo sobre chats con datos y diferencia cobertura de intención", () => {
+  show({
+    overview: {
+      ...overview,
+      conversationsEvaluated: 6,
+      scoredConversations: 5,
+      avgScore: 57,
+      satisfaction: { satisfecho: 1, neutral: 1, insatisfecho: 3 },
+    },
+    quality: {
+      flaggedMessages: 6,
+      conversationsWithIssues: 3,
+      hallucinations: 0,
+      unresolved: 4,
+      leadCriteria: "intent",
+      leads: 1,
+      issuesByType: { frustracion: 1 },
+      topics: [{ topic: "Compra", count: 1 }],
+    },
+  });
+  expect(screen.getByText("60%")).toBeVisible();
+  expect(screen.getByText("5 de 6 con puntaje")).toBeVisible();
+  expect(screen.getByText("Intención de compra con evidencia")).toBeVisible();
+  expect(screen.getByText("Frustración")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Abrir tablero" })).toHaveAttribute(
+    "href",
+    "/conversations?project=p1",
+  );
+});
+
+it("ofrece revisar en vez de importar cuando el proyecto compartido está vacío", () => {
+  identity.mockReturnValueOnce({ data: { role: "viewer" } });
+  show({});
+  expect(screen.queryByRole("link", { name: "Importar chats" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Ver chats" })).toHaveAttribute(
+    "href",
+    "/projects/p1?tab=conversaciones",
   );
 });

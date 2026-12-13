@@ -5,7 +5,9 @@ import {
   ArrowRight,
   Bell,
   ClipboardList,
-  FileUp,
+  CircleAlert,
+  ShoppingBag,
+  MessagesSquare,
   FolderKanban,
   Loader2,
   MessageSquare,
@@ -22,13 +24,15 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate, formatDateTime } from "@/lib/format";
-import { useDashboard } from "@/lib/queries";
+import { canEditProject } from "@/lib/projects/permissions";
+import { useDashboard, useMe } from "@/lib/queries";
 
 type ActivityKind = "audit" | "improvement" | "alert" | "upload";
 
 type DashboardData = {
   overview: {
     conversationsEvaluated: number;
+    scoredConversations?: number;
     avgScore: number | null;
     auditsRun: number;
     improvementsApplied: number;
@@ -44,6 +48,7 @@ type DashboardData = {
     flaggedMessages: number;
     conversationsWithIssues: number;
     leads: number;
+    leadCriteria?: "intent";
     unresolved: number;
     issuesByType: Record<string, number>;
     topics: Array<{ topic: string; count: number }>;
@@ -53,6 +58,7 @@ type DashboardData = {
     name: string;
     score: number | null;
     conversations: number;
+    scoredConversations?: number;
     flujos: number;
     suggestionsOpen: number;
     auditStatus: "idle" | "running";
@@ -79,6 +85,8 @@ const ISSUE_LABELS: Record<string, string> = {
   no_resuelve: "No resuelve",
   contradiccion: "Contradicción",
   tono: "Tono",
+  frustracion: "Frustración",
+  otro: "Otro",
 };
 
 function Ranking({
@@ -90,25 +98,28 @@ function Ranking({
 }) {
   const max = Math.max(...items.map(([, value]) => value), 1);
   return (
-    <Card className="space-y-4 p-5">
+    <Card className="space-y-3 p-5">
       <h2 className="font-semibold tracking-tight">{title}</h2>
-      <ol className="space-y-3">
+      <ol className="space-y-2">
         {items.map(([label, count]) => (
           <li
             key={label}
-            className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 text-sm"
+            className="grid grid-cols-[minmax(0,1fr)_28%_auto] items-center gap-3 text-sm"
           >
             <span className="break-words first-letter:uppercase">{label}</span>
-            <span className="font-semibold tabular-nums">{count}</span>
+
             <div
               aria-hidden
-              className="col-span-2 h-1.5 overflow-hidden rounded-full bg-muted"
+              className="h-2 overflow-hidden rounded-full bg-muted"
             >
               <div
                 className="h-full rounded-full bg-brand-text"
                 style={{ width: `${(count / max) * 100}%` }}
               />
             </div>
+            <span className="min-w-5 text-right font-semibold tabular-nums">
+              {count}
+            </span>
           </li>
         ))}
       </ol>
@@ -117,11 +128,11 @@ function Ranking({
 }
 
 function ScoreCard({ overview }: { overview: DashboardData["overview"] }) {
-  const { avgScore, suggestionsOpen } = overview;
+  const { avgScore, scoredConversations } = overview;
   return (
-    <Card className="flex flex-col justify-between gap-4 border-transparent bg-brand-ink p-5 text-white dark:border-border">
-      <h2 className="font-semibold">Puntaje promedio</h2>
-      <div className="relative mx-auto grid size-32 place-items-center sm:size-36">
+    <Card className="flex flex-col justify-center gap-4 border-transparent bg-brand-ink p-5 text-white dark:border-border">
+      <h2 className="text-center font-semibold">Puntaje promedio</h2>
+      <div className="relative mx-auto grid size-28 place-items-center sm:size-32">
         <svg
           viewBox="0 0 120 120"
           className="absolute inset-0 -rotate-90"
@@ -162,22 +173,15 @@ function ScoreCard({ overview }: { overview: DashboardData["overview"] }) {
           </p>
         )}
       </div>
-      {suggestionsOpen > 0 ? (
-        <Link
-          href="/improvements"
-          className="flex min-h-11 items-center justify-between gap-2 rounded-full bg-primary px-4 py-2 text-sm font-bold text-primary-foreground hover:bg-primary/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-        >
-          {suggestionsOpen}{" "}
-          {suggestionsOpen === 1
-            ? "sugerencia pendiente"
-            : "sugerencias pendientes"}
-          <ArrowRight className="size-4 shrink-0" aria-hidden />
-        </Link>
-      ) : (
-        <p className="text-center text-sm text-white/75">
-          Sin sugerencias pendientes
-        </p>
-      )}
+      <p className="text-center text-sm text-white/80">
+        Primera evaluación por chat
+        {scoredConversations != null && (
+          <span className="block">
+            {scoredConversations} de {overview.conversationsEvaluated} con
+            puntaje
+          </span>
+        )}
+      </p>
     </Card>
   );
 }
@@ -221,8 +225,16 @@ function ProjectSummaryCard({
     <ProjectCard project={p} label={label} actions={actions}>
       <p>
         {p.conversations}{" "}
-        {p.conversations === 1 ? "conversación" : "conversaciones"} · {p.flujos}{" "}
-        {p.flujos === 1 ? "flujo" : "flujos"}
+        {p.conversations === 1 ? "conversación" : "conversaciones"}{" "}
+        {p.scoredConversations != null && (
+          <> · {p.scoredConversations} con puntaje</>
+        )}
+        {p.flujos > 0 && (
+          <>
+            {" "}
+            · {p.flujos} {p.flujos === 1 ? "flujo" : "flujos"}
+          </>
+        )}
       </p>
       {!running && p.lastAuditAt && (
         <p>
@@ -235,6 +247,7 @@ function ProjectSummaryCard({
 }
 
 export default function DashboardPage() {
+  const canEdit = canEditProject(useMe().data?.role);
   const { data, isLoading, error, refetch } = useDashboard();
   const d = data as DashboardData | undefined;
   if (isLoading) {
@@ -291,40 +304,50 @@ export default function DashboardPage() {
     ov.auditsRun > 0 ||
     ov.improvementsApplied > 0 ||
     ov.suggestionsOpen > 0;
-  const metrics = q && [
-    {
-      label: "Mensajes marcados",
-      count: q.flaggedMessages,
-      tone: "text-risk-text",
-    },
-    { label: "Conversaciones afectadas", count: q.conversationsWithIssues },
-    {
-      label: "Alucinaciones",
-      count: q.hallucinations,
-      tone: "text-critical-text",
-    },
-    { label: "Sin resolver", count: q.unresolved, tone: "text-critical-text" },
-    {
-      label: "Resueltas con satisfacción ≥ 4/5",
-      count: q.leads,
-      tone: "text-brand-text",
-    },
-  ];
+  const quality = ov.conversationsEvaluated ? q : undefined;
+  const showIntent = quality?.leadCriteria === "intent";
   return (
-    <div className="mx-auto w-full min-w-0 max-w-screen-2xl space-y-6">
+    <div className="mx-auto w-full min-w-0 max-w-screen-2xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+          <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
+          {quality && (
+            <p className="text-sm text-muted-foreground">
+              {ov.auditsRun} {ov.auditsRun === 1 ? "auditoría" : "auditorías"} ·{" "}
+              {ov.improvementsApplied}{" "}
+              {ov.improvementsApplied === 1
+                ? "mejora aplicada"
+                : "mejoras aplicadas"}
+            </p>
+          )}
+        </div>
         {hasData && (
-          <Button asChild size="pill" className="px-5">
-            <Link href={conversationsHref}>
-              {onlyProject ? (
-                <FileUp aria-hidden />
+          <div className="flex flex-wrap gap-2">
+            {ov.suggestionsOpen > 0 && (
+              <Button asChild size="pill" variant="secondary" className="px-4">
+                <Link href="/improvements">
+                  {ov.suggestionsOpen}{" "}
+                  {ov.suggestionsOpen === 1
+                    ? "sugerencia pendiente"
+                    : "sugerencias pendientes"}
+                  <ArrowRight aria-hidden />
+                </Link>
+              </Button>
+            )}
+            <Button asChild size="pill" className="px-5">
+              {needsProject || (!onlyProject && canEdit) ? (
+                <Link href="/projects">
+                  <FolderKanban aria-hidden />
+                  Ver proyectos
+                </Link>
               ) : (
-                <FolderKanban aria-hidden />
+                <Link href={onlyProject ? conversationsHref : "/conversations"}>
+                  <MessagesSquare aria-hidden />
+                  Ver conversaciones
+                </Link>
               )}
-              {onlyProject ? "Importar chats" : "Ver proyectos"}
-            </Link>
-          </Button>
+            </Button>
+          </div>
         )}
       </div>
       {hasData ? (
@@ -336,53 +359,101 @@ export default function DashboardPage() {
               icon={MessageSquare}
               value={ov.conversationsEvaluated}
             />
-            <MetricCard
-              label="Auditorías"
-              accent="secondary"
-              icon={ClipboardList}
-              value={ov.auditsRun}
-            />
-            <MetricCard
-              label="Mejoras aplicadas"
-              icon={Sparkles}
-              value={ov.improvementsApplied}
-            />
+            {quality ? (
+              <>
+                <MetricCard
+                  label="Sin resolver"
+                  icon={CircleAlert}
+                  accent="secondary"
+                  value={quality.unresolved}
+                  valueClass={
+                    quality.unresolved ? "text-critical-text" : undefined
+                  }
+                />
+                <MetricCard
+                  label={
+                    showIntent
+                      ? "Intención de compra con evidencia"
+                      : "Resueltas con satisfacción ≥ 4/5"
+                  }
+                  icon={ShoppingBag}
+                  value={quality.leads}
+                />
+              </>
+            ) : (
+              <>
+                <MetricCard
+                  label="Auditorías"
+                  accent="secondary"
+                  icon={ClipboardList}
+                  value={ov.auditsRun}
+                />
+                <MetricCard
+                  label="Mejoras aplicadas"
+                  icon={Sparkles}
+                  value={ov.improvementsApplied}
+                />
+              </>
+            )}
             <Card className="col-span-full space-y-3 p-4 sm:p-5">
               <SatisfactionBreakdown
                 counts={ov.satisfaction}
-                total={ov.conversationsEvaluated}
+                total={
+                  q?.leadCriteria === "intent"
+                    ? rated
+                    : ov.conversationsEvaluated
+                }
               />
               {rated > 0 && (
                 <p className="text-sm text-muted-foreground">
-                  Estimación de la IA, sin encuesta directa.
+                  Estimación de la IA.
                   {rated < ov.conversationsEvaluated &&
-                    ` Con datos en ${rated} de ${ov.conversationsEvaluated} chats.`}
+                    ` Datos en ${rated} de ${ov.conversationsEvaluated} chats.`}
                   {/* La API actual agrupa las evaluaciones sin satisfacción en esta categoría. */}
-                  {!!ov.satisfaction.insatisfecho &&
+                  {q?.leadCriteria !== "intent" &&
+                    !!ov.satisfaction.insatisfecho &&
                     " «Insatisfechas» puede incluir chats sin datos."}
                 </p>
               )}
             </Card>
           </div>
-          {q && metrics && ov.conversationsEvaluated > 0 && (
-            <div className="grid gap-4 sm:grid-cols-[repeat(auto-fit,minmax(17rem,1fr))] lg:col-span-3">
-              <Card className="p-5">
-                <h2 className="font-semibold tracking-tight">Calidad</h2>
-                <dl className="mt-2 divide-y text-sm">
-                  {metrics.map(({ label, count, tone }) => (
-                    <div
-                      key={label}
-                      className="flex items-center justify-between gap-2 py-2.5"
-                    >
-                      <dt>{label}</dt>
-                      <dd
-                        className={`font-semibold tabular-nums ${count ? (tone ?? "") : "text-muted-foreground"}`}
-                      >
-                        {count}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
+          {quality && (
+            <div className="grid min-w-0 gap-4 md:grid-cols-[repeat(auto-fit,minmax(18rem,1fr))] lg:col-span-3">
+              <Card className="flex flex-col gap-3 bg-secondary p-5 text-secondary-foreground">
+                <h2 className="font-semibold">Chats con problemas</h2>
+                <p className="text-4xl font-bold tabular-nums">
+                  {quality.conversationsWithIssues}{" "}
+                  <span className="text-base font-medium">
+                    de {ov.conversationsEvaluated}
+                  </span>
+                </p>
+                <p className="text-sm">
+                  {quality.flaggedMessages}{" "}
+                  {quality.flaggedMessages === 1
+                    ? "mensaje marcado"
+                    : "mensajes marcados"}{" "}
+                  · {quality.hallucinations}{" "}
+                  {quality.hallucinations === 1
+                    ? "alucinación"
+                    : "alucinaciones"}
+                </p>
+                <Button
+                  variant="ghost"
+                  size="pill"
+                  className="mt-auto border-transparent bg-brand-ink px-4 text-white hover:bg-brand-ink/90 hover:text-white"
+                  asChild
+                >
+                  <Link
+                    href={
+                      onlyProject
+                        ? "/conversations?project=" +
+                          encodeURIComponent(onlyProject.publicId)
+                        : "/conversations"
+                    }
+                  >
+                    Abrir tablero <ArrowRight aria-hidden />
+                  </Link>
+                </Button>
               </Card>
               {issues.length > 0 && (
                 <Ranking
@@ -393,11 +464,25 @@ export default function DashboardPage() {
                   ])}
                 />
               )}
-              {q.topics.length > 0 && (
-                <Ranking
-                  title="Temas frecuentes"
-                  items={q.topics.map(({ topic, count }) => [topic, count])}
-                />
+              {quality.topics.length > 0 && (
+                <Card className="space-y-3 p-5">
+                  <h2 className="font-semibold">Temas frecuentes</h2>
+                  <ul className="flex flex-wrap gap-2">
+                    {quality.topics.map(({ topic, count }) => (
+                      <li
+                        key={topic}
+                        className="flex max-w-full items-center gap-2 rounded-2xl bg-muted py-1.5 pl-3 pr-1.5 text-sm"
+                      >
+                        <span className="min-w-0 [overflow-wrap:anywhere]">
+                          {topic}
+                        </span>
+                        <strong className="rounded-full bg-card px-2 py-0.5 tabular-nums">
+                          {count}
+                        </strong>
+                      </li>
+                    ))}
+                  </ul>
+                </Card>
               )}
             </div>
           )}
@@ -406,14 +491,20 @@ export default function DashboardPage() {
         <Card className="flex flex-wrap items-center justify-between gap-5 border-transparent bg-brand-ink p-5 text-white sm:p-7">
           <div className="space-y-1">
             <h2 className="text-xl font-semibold">
-              {needsProject ? "Tu primer proyecto" : "Tu primera auditoría"}
+              {needsProject
+                ? "Tu primer proyecto"
+                : !canEdit
+                  ? "Tus conversaciones"
+                  : "Tu primera auditoría"}
             </h2>
             <p className="text-sm text-white/80">
               {needsProject
                 ? "Para importar y auditar chats necesitás acceso a un proyecto."
-                : hasChats
-                  ? "Seleccioná las conversaciones que querés auditar."
-                  : "Importá conversaciones en tu proyecto para empezar."}
+                : !canEdit
+                  ? "Revisá los chats que compartieron con vos."
+                  : hasChats
+                    ? "Seleccioná las conversaciones que querés auditar."
+                    : "Importá conversaciones en tu proyecto para empezar."}
             </p>
           </div>
           <Button asChild size="pill" className="px-5">
@@ -422,9 +513,11 @@ export default function DashboardPage() {
                 ? "Ir a proyectos"
                 : !onlyProject
                   ? "Elegir proyecto"
-                  : hasChats
-                    ? "Elegir chats"
-                    : "Importar chats"}{" "}
+                  : !canEdit
+                    ? "Ver chats"
+                    : hasChats
+                      ? "Elegir chats"
+                      : "Importar chats"}{" "}
               <ArrowRight aria-hidden />
             </Link>
           </Button>

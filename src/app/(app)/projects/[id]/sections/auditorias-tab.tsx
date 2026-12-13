@@ -1,5 +1,8 @@
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { QueryError } from "@/components/shared/query-error";
+import { ReviewBoard } from "./review-board";
 import { ArrowLeft, ClipboardList, Plus } from "lucide-react";
 
 import { ReportActions } from "./report-actions";
@@ -15,20 +18,24 @@ import {
 } from "@/components/ui/card";
 import { formatDateTime } from "@/lib/format";
 import { useAudit, useFlow } from "@/lib/queries";
-import type { Audit, Conversation, Report } from "@/lib/projects/types";
+import { PersonalAuditPanel } from "./personal-audit-panel";
+import type { Audit, Report, Conversation } from "@/lib/projects/types";
 
 export function AuditoriasTab({
   audits,
+  chats,
+  projectId,
   onNewAudit,
-  onArchiveAudit,
-  onDeleteAudit,
 }: {
   audits: Audit[];
+  chats: Conversation[];
+  projectId: string;
   onNewAudit: () => void;
-  onArchiveAudit: (id: string) => void;
-  onDeleteAudit: (id: string) => void;
 }) {
   const params = useSearchParams();
+  const view = params.get("view");
+  const openTeam = view === "repartir";
+  const showBoard = openTeam || view === "kanban";
   const viewing = audits.find((a) => a.id === params.get("audit"));
   function setViewing(next: Audit | null, kanban = false) {
     const url = new URL(window.location.href);
@@ -39,12 +46,14 @@ export function AuditoriasTab({
     else url.searchParams.delete("view");
     window.history.replaceState(null, "", url);
   }
-  const [viewingConv, setViewingConv] = React.useState<Conversation | null>(
-    null,
-  );
+  const [selection, setSelection] = React.useState<{
+    auditId: string;
+    conversationId: string;
+    messageId?: string;
+  } | null>(null);
   // Detalle real: GET /audits/{id} compone el report completo (conversaciones +
   // evaluations + verdicts por mensaje). La lista solo trae el resumen.
-  const { data: auditDetail } = useAudit(viewing?.id ?? "");
+  const { data: auditDetail, error, refetch } = useAudit(viewing?.id ?? "");
   const viewingReport: Report = ((
     auditDetail as { report?: Report } | undefined
   )?.report ?? viewing?.report) as Report;
@@ -55,130 +64,202 @@ export function AuditoriasTab({
   );
 
   // Vista dedicada: conversación (desde una fallida del reporte).
-  if (viewingConv) {
-    return (
-      <ConversationWorkspace
-        conversation={viewingConv}
-        onBack={() => setViewingConv(null)}
-      />
-    );
-  }
+  const viewingConv =
+    viewing && selection?.auditId === viewing.id && auditDetail && !error
+      ? viewingReport?.conversations?.find(
+          (c) => c.id === selection.conversationId,
+        )
+      : undefined;
+  const origin = React.useRef<HTMLButtonElement | null>(null);
+  React.useLayoutEffect(() => {
+    if (!selection && origin.current) {
+      origin.current.focus({ preventScroll: true });
+      origin.current.scrollIntoView?.({ block: "nearest" });
+      origin.current = null;
+    }
+  }, [selection]);
 
-  // Vista dedicada: reporte de la auditoría (full-width).
+  // Ocultar sin desmontar conserva filtros, paginación y evidencia expandida.
   if (viewing) {
     return (
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="-ml-2 mb-1 h-8 text-muted-foreground"
-              onClick={() => setViewing(null)}
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Auditorías
-            </Button>
-            <div className="flex items-center gap-2">
-              <h2 className="text-xl font-semibold tracking-tight">
-                {viewing.name}
-              </h2>
-              {viewing.status === "running" ? (
-                <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary">
-                  En curso…
-                </span>
-              ) : viewing.status === "failed" ? (
-                <span className="rounded-full bg-score-critical/15 px-2 py-0.5 text-xs font-medium text-score-critical">
-                  Falló
-                </span>
-              ) : viewing.status === "archived" ? (
-                <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                  Archivada
-                </span>
-              ) : null}
-            </div>
-            <p className="text-sm text-muted-foreground">
-              {viewing.flujoName} · {viewing.conversationCount} conversaciones ·{" "}
-              {formatDateTime(viewing.createdAt)}
-            </p>
-          </div>
-          <ReportActions
-            // B3: exportar el reporte del DETALLE (failing/conversations poblados),
-            // no el de la lista (que llega vacío). viewingReport = detalle ?? lista.
-            audit={{ ...viewing, report: viewingReport }}
-            onArchive={(id) => {
-              onArchiveAudit(id);
-              setViewing(null);
-            }}
-            onDelete={(id) => {
-              onDeleteAudit(id);
-              setViewing(null);
-            }}
+      <>
+        {viewingConv && (
+          <ConversationWorkspace
+            key={`${viewing.id}:${viewingConv.id}`}
+            conversation={viewingConv}
+            initialMessageId={selection?.messageId}
+            audit={viewing}
+            onBack={() => setSelection(null)}
           />
-        </div>
-        {viewing.status === "failed" ? (
-          <Card>
-            <CardContent className="space-y-1 p-6">
-              <p className="text-sm text-score-critical">
-                {viewing.errorMessage ||
-                  "El judge no pudo completar esta auditoría."}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Una auditoría fallida no tiene reporte. Corré una nueva.
-              </p>
-            </CardContent>
-          </Card>
-        ) : viewingReport ? (
-          <ReportView
-            report={viewingReport}
-            onSelectConversation={setViewingConv}
-            flowJson={viewingFlow?.json}
-            auditId={viewing?.id}
-          />
-        ) : (
-          <p className="text-sm text-muted-foreground">Cargando reporte…</p>
         )}
-      </div>
+        <div className="space-y-4" hidden={!!viewingConv}>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="-ml-2 mb-1 h-8 text-muted-foreground"
+                onClick={() => setViewing(null)}
+              >
+                <ArrowLeft className="h-4 w-4" />
+                Auditorías
+              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-xl font-semibold tracking-tight [overflow-wrap:anywhere]">
+                  {viewing.name}
+                </h2>
+                {viewing.status === "running" ? (
+                  <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-brand-text">
+                    En curso…
+                  </span>
+                ) : viewing.status === "failed" ? (
+                  <span className="rounded-full bg-score-critical/15 px-2 py-0.5 text-xs font-medium text-critical-text">
+                    Falló
+                  </span>
+                ) : viewing.status === "archived" ? (
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                    Archivada
+                  </span>
+                ) : null}
+              </div>
+              <p className="text-sm text-muted-foreground">
+                {viewing.flujoName} · {viewing.conversationCount} conversaciones
+                · {formatDateTime(viewing.createdAt)}
+              </p>
+            </div>
+            {auditDetail &&
+              !error &&
+              viewing.status !== "running" &&
+              viewing.status !== "failed" && (
+                <ReportActions audit={{ ...viewing, report: viewingReport }} />
+              )}
+          </div>
+          {viewing.status === "failed" ? (
+            <Card>
+              <CardContent className="space-y-1 p-6">
+                <p className="text-sm text-critical-text">
+                  {viewing.errorMessage || "La auditoría no se completó."}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Revisá la causa antes de iniciar otra corrida.
+                </p>
+              </CardContent>
+            </Card>
+          ) : showBoard && viewing.status === "running" ? (
+            <Card className="grid gap-3 p-5" role="status">
+              <h3 className="font-bold">Preparando el Kanban</h3>
+              <progress
+                className="h-2 w-full accent-brand-text"
+                aria-label="Conversaciones evaluadas"
+                max={Math.max(1, viewing.conversationCount)}
+                value={viewing.evaluatedCount ?? 0}
+              />
+              <p className="text-sm text-muted-foreground">
+                {viewing.evaluatedCount ?? 0} de {viewing.conversationCount}{" "}
+                evaluadas.{" "}
+                {openTeam
+                  ? "Al terminar vas a poder elegir revisores."
+                  : "Al terminar vas a ver las tarjetas asignadas."}
+              </p>
+            </Card>
+          ) : error ? (
+            <QueryError error={error} retry={() => refetch()} />
+          ) : viewingReport ? (
+            <Tabs
+              value={showBoard ? "kanban" : "report"}
+              onValueChange={(value) => setViewing(viewing, value === "kanban")}
+            >
+              <TabsList aria-label="Vista de auditoría">
+                <TabsTrigger value="report">Reporte</TabsTrigger>
+                <TabsTrigger
+                  value="kanban"
+                  disabled={viewing.status === "running"}
+                >
+                  Kanban
+                </TabsTrigger>
+              </TabsList>
+              {!auditDetail ? (
+                <p role="status">Cargando reporte…</p>
+              ) : (
+                <>
+                  <TabsContent
+                    value="report"
+                    onClickCapture={(event) => {
+                      // Safari no enfoca automáticamente los botones pulsados.
+                      if (event.target instanceof Element)
+                        origin.current = event.target.closest("button");
+                    }}
+                  >
+                    <ReportView
+                      key={viewing.id}
+                      report={viewingReport}
+                      onSelectConversation={(conversation, messageId) =>
+                        setSelection({
+                          auditId: viewing.id,
+                          conversationId: conversation.id,
+                          messageId,
+                        })
+                      }
+                      flowJson={viewingFlow?.json}
+                      auditId={viewing.id}
+                    />
+                  </TabsContent>
+                  <TabsContent value="kanban">
+                    <ReviewBoard
+                      key={viewing.id}
+                      openTeam={openTeam}
+                      onTeamClosed={() => setViewing(viewing, true)}
+                      auditId={viewing.id}
+                      conversations={viewingReport.conversations}
+                    />
+                  </TabsContent>
+                </>
+              )}
+            </Tabs>
+          ) : (
+            <p className="text-sm text-muted-foreground">Cargando reporte…</p>
+          )}
+        </div>
+      </>
     );
   }
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">
-          Corré una auditoría sobre un flujo y las conversaciones que elijas.
-        </p>
+        <p className="text-sm text-muted-foreground">Historial de auditorías</p>
         <Button onClick={onNewAudit}>
           <Plus className="h-4 w-4" />
           Nueva auditoría
         </Button>
       </div>
 
+      <PersonalAuditPanel projectId={projectId} chats={chats} />
       {/* Historial */}
       {audits.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center gap-4 py-16 text-center">
             <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/15">
-              <ClipboardList className="h-6 w-6 text-primary" />
+              <ClipboardList className="h-6 w-6 text-brand-text" />
             </div>
             <p className="text-sm text-muted-foreground">
-              Todavía no corriste ninguna auditoría.
+              Elegí un flujo y las conversaciones a evaluar.
             </p>
           </CardContent>
         </Card>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
           {audits.map((a) => (
-            <Card key={a.id}>
+            <Card key={a.id} className="flex flex-col">
               <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-base">
+                <CardTitle className="flex flex-wrap items-center gap-2 text-base">
                   {a.name}
                   {a.status === "running" ? (
-                    <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-normal text-primary">
+                    <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-normal text-brand-text">
                       En curso…
                     </span>
                   ) : a.status === "failed" ? (
-                    <span className="rounded-full bg-score-critical/15 px-2 py-0.5 text-xs font-normal text-score-critical">
+                    <span className="rounded-full bg-score-critical/15 px-2 py-0.5 text-xs font-normal text-critical-text">
                       Falló
                     </span>
                   ) : a.status === "archived" ? (
@@ -192,11 +273,11 @@ export function AuditoriasTab({
                   {formatDateTime(a.createdAt)}
                 </CardDescription>
               </CardHeader>
-              <CardContent className="space-y-3">
+              <CardContent className="mt-auto space-y-3">
                 {a.status === "running" ? (
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between text-sm text-muted-foreground">
-                      <span>El judge está evaluando…</span>
+                      <span>Evaluadas</span>
                       <span className="tabular-nums">
                         {a.evaluatedCount}/{a.conversationCount}
                       </span>
@@ -221,11 +302,10 @@ export function AuditoriasTab({
                     </div>
                   </div>
                 ) : a.status === "failed" ? (
-                  <p className="text-sm text-score-critical">
+                  <p className="text-sm text-critical-text">
                     {/key|api|llm/i.test(a.errorMessage ?? "")
-                      ? "Falta la API key del motor. Configurala en Perfil → Extensiones y volvé a correr la auditoría."
-                      : a.errorMessage ||
-                        "El judge no pudo completar la auditoría"}
+                      ? "Revisá la clave del proveedor en Perfil → Proveedores de IA."
+                      : a.errorMessage || "La auditoría no se completó."}
                   </p>
                 ) : (
                   <span className="text-sm text-muted-foreground">
@@ -234,13 +314,25 @@ export function AuditoriasTab({
                     } auditadas`}
                   </span>
                 )}
-                <div className="flex justify-end">
+                <div className="flex flex-wrap justify-end gap-2">
+                  {a.status === "active" && (
+                    <Button
+                      variant="secondary"
+                      onClick={() => setViewing(a, true)}
+                    >
+                      Kanban
+                    </Button>
+                  )}
                   <Button
                     variant="outline"
                     size="sm"
                     onClick={() => setViewing(a)}
                   >
-                    Ver reporte
+                    {a.status === "failed"
+                      ? "Ver error"
+                      : a.status === "running"
+                        ? "Ver avance"
+                        : "Ver reporte"}
                   </Button>
                 </div>
               </CardContent>

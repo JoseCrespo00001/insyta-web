@@ -42,7 +42,7 @@ export type ChatMessage = {
 /** Reporte de evaluación de una conversación (lo que se midió + trace). */
 export type ConversationEvaluation = {
   resolution: boolean;
-  satisfaction: number; // 1-5
+  satisfaction: number; // 1-5, 0 si falta evidencia
   tone: "positive" | "neutral" | "negative";
   frustration: boolean;
   escalated: boolean;
@@ -100,6 +100,18 @@ export type RubricDimension = {
 };
 
 export type Rubric = {
+  // Las evaluaciones anteriores no incluyen referencias por señal.
+  evidence?: Partial<
+    Record<
+      | "intent"
+      | "tone"
+      | "frustration"
+      | "satisfaction"
+      | "resolution"
+      | "policy",
+      string
+    >
+  >;
   dimensiones: RubricDimension[];
   veto_flags: string[];
   confidence: number;
@@ -111,6 +123,7 @@ export type Rubric = {
 
 /** Veredicto del judge por mensaje (para la capa de riesgo del reporte). */
 export type MessageVerdict = {
+  messageId?: string;
   label: string | null; // ok | warning | error
   issueType: string | null; // alucinacion | alcance | contradiccion | ...
   issueSubtype: string | null;
@@ -119,6 +132,8 @@ export type MessageVerdict = {
 };
 
 export type Conversation = {
+  platform?: string;
+  startedAt?: string | null;
   id: string;
   uploadGroupId: string; // CSV de origen (agrupa la carga)
   externalId: string; // número/identificador del chat
@@ -198,10 +213,11 @@ export type AdversarialStats = {
   byType: Partial<Record<AttackType, number>>;
 };
 
-/** Resolución (A4): denominador = conversaciones legítimas (no ataques). */
+/** Resolución (A4): denominador = legítimas evaluables, sin ataques. */
 export type ResolutionStats = {
   resolved: number;
   legitimate: number;
+  assessed?: number;
   pct: number | null;
   correctlyRejected: number; // ataques bien repelidos, NO cuentan como "no resueltas"
 };
@@ -228,7 +244,7 @@ export type Report = {
   satisfaction: Record<Satisfaction, number>;
   risk?: AuditRisk; // capa de riesgo agregada
   adversarial?: AdversarialStats; // ataques (repelidos/cedidos) — la lista lo trae top-level
-  resolution?: ResolutionStats | null; // A4: denominador = legítimas — fuente back
+  resolution?: ResolutionStats | null; // A4: evaluables de la corrida
   escalations?: EscalationStats | null; // A5: correctas vs evitables — fuente back
   failing: Conversation[]; // conversaciones donde el agente no resolvió
   conversations: Conversation[]; // todas las auditadas (para métricas agregadas)

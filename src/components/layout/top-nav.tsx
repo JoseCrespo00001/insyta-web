@@ -1,257 +1,283 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import {
-  AlertTriangle,
-  Bell,
-  ClipboardList,
-  Download,
   FolderKanban,
+  ClipboardCheck,
+  ChevronRight,
   LayoutDashboard,
   LogOut,
+  Menu,
   MessageSquare,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Radio,
-  Settings,
   Sparkles,
   Sun,
-  User,
 } from "lucide-react";
 import { useTheme } from "next-themes";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+  Sheet,
+  SheetContent,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
 import { getInitials } from "@/lib/auth/session";
 import { useSessionUser } from "@/lib/auth/use-session";
-import { formatDateTime } from "@/lib/format";
 import { createClient } from "@/utils/supabase/client";
-import {
-  NOTIFICATIONS,
-  UNREAD_COUNT,
-  type NotifKind,
-} from "@/lib/notifications";
 import { cn } from "@/lib/utils";
-
-// Campana deshabilitada: las notificaciones son mock (data inventada de
-// lib/notifications.ts) y no hay feed real del backend todavía. Flip a true
-// cuando exista el endpoint de notificaciones.
-const NOTIFICATIONS_ENABLED = false;
-
-const NOTIF_ICON: Record<NotifKind, typeof Bell> = {
-  audit: ClipboardList,
-  suspicious: AlertTriangle,
-  improvement: Sparkles,
-  update: Download,
-};
 
 const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/projects", label: "Proyectos", icon: FolderKanban },
   { href: "/conversations", label: "Conversaciones", icon: MessageSquare },
-  { href: "/improvements", label: "Mejoras", icon: Sparkles },
   { href: "/supervisor", label: "Supervisor", icon: Radio },
+  { href: "/improvements", label: "Mejoras", icon: Sparkles },
 ] as const;
 
-// Estilo "isla": contenedor flotante redondeado, sin barra de fondo ni borde inferior.
-const island =
-  "rounded-full border border-border/60 bg-card/70 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-card/60";
+const rail =
+  "bg-[#161C18] text-[#F6F7F1] [&_:focus-visible]:outline [&_:focus-visible]:outline-[3px] [&_:focus-visible]:outline-offset-2 [&_:focus-visible]:outline-[#D9D6FF]";
+const item =
+  "flex min-h-12 w-full items-center gap-3 overflow-hidden rounded-2xl px-3.5 text-left text-[15px] font-semibold text-white/80 hover:bg-white/10 hover:text-white motion-safe:transition-colors [&>svg]:size-5 [&>svg]:shrink-0";
+const labelStyle =
+  "whitespace-nowrap group-data-[expanded=false]/rail:opacity-0 motion-safe:transition-opacity";
 
 export function TopNav() {
   const pathname = usePathname();
   const router = useRouter();
   const { resolvedTheme, setTheme } = useTheme();
   const user = useSessionUser();
+  const client = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const aside = useRef<HTMLElement>(null);
+  const railId = useId();
+
+  // Escape también debe funcionar cuando el puntero abrió el panel sin foco.
+  useEffect(() => {
+    if (!expanded) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setExpanded(false);
+    }
+    function dismissOutside(event: PointerEvent) {
+      if (
+        event.target instanceof Node &&
+        !aside.current?.contains(event.target)
+      ) {
+        setExpanded(false);
+      }
+    }
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", dismissOutside);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", dismissOutside);
+    };
+  }, [expanded]);
+
+  function closeMenus() {
+    setExpanded(false);
+    setOpen(false);
+  }
 
   async function handleLogout() {
     await createClient().auth.signOut();
+    client.clear();
     router.push("/login");
     router.refresh();
   }
 
-  return (
-    <header className="sticky top-0 z-40 flex w-full items-center gap-2 px-4 py-3 sm:gap-3 md:px-6">
-      {/* Isla: logo (chip charcoal fijo → el wordmark blanco se ve en light y dark) */}
-      {/* Logo: oculto en mobile para liberar espacio del header; wordmark en desktop */}
-      <Link
-        href="/dashboard"
-        className="hidden h-11 shrink-0 items-center justify-center rounded-full border border-white/10 bg-[hsl(215_100%_5%)] px-3 shadow-sm sm:flex"
-        aria-label="Insyta"
-      >
-        <Image
-          src="/logos/logo_wordmark_white.svg"
-          alt="Insyta"
-          width={72}
-          height={24}
-          className="h-6 w-auto"
-          unoptimized
-          priority
-        />
-      </Link>
+  const brand = (
+    <Link
+      href="/dashboard"
+      onClick={closeMenus}
+      className="flex min-h-12 w-fit max-w-full shrink-0 items-center gap-2 overflow-hidden rounded-xl text-3xl font-bold tracking-tight lg:px-2"
+    >
+      <span
+        aria-hidden
+        className="size-8 shrink-0 bg-[#DFFF78] [mask:url(/logos/logo_verde.svg)_center/contain_no-repeat]"
+      />
+      <span className={labelStyle}>Insyta</span>
+    </Link>
+  );
 
-      {/* Isla: navegación */}
+  const projectDetail = /^\/projects\/[^/]+$/.test(pathname);
+  const links = (
+    <>
       <nav
-        className={cn(
-          "flex min-w-0 items-center gap-1 overflow-x-auto p-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
-          island,
-        )}
+        aria-label="Principal"
+        className="my-5 grid shrink-0 grid-cols-1 gap-1.5"
       >
         {NAV.map(({ href, label, icon: Icon }) => {
           const active = pathname === href || pathname.startsWith(`${href}/`);
           return (
-            <Link
-              key={href}
-              href={href}
-              className={cn(
-                "flex h-9 shrink-0 items-center gap-2 rounded-full px-3 text-sm font-medium transition-colors sm:px-4",
-                active
-                  ? "bg-primary/20 text-foreground"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
+            <div key={href}>
+              <Link
+                href={href}
+                onClick={closeMenus}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  item,
+                  active &&
+                    "bg-[#DFFF78] text-[#18211B] hover:bg-[#DFFF78] hover:text-[#18211B]",
+                )}
+              >
+                <Icon aria-hidden size={20} strokeWidth={1.8} />
+                <span className={labelStyle}>{label}</span>
+              </Link>
+              {href === "/projects" && projectDetail && (
+                <Link
+                  href={`${pathname}?tab=auditorias`}
+                  className={cn(
+                    item,
+                    "mt-1 min-h-11 bg-white/5 text-sm text-[#D9D6FF]",
+                  )}
+                  onClick={closeMenus}
+                >
+                  <ClipboardCheck aria-hidden size={17} />
+                  <span className={labelStyle}>Auditorías</span>
+                </Link>
               )}
-            >
-              <Icon className="h-4 w-4 shrink-0" />
-              <span className="hidden sm:inline">{label}</span>
-            </Link>
+            </div>
           );
         })}
       </nav>
-
-      {/* Isla: acciones */}
-      <div
-        className={cn("ml-auto flex shrink-0 items-center gap-1 p-1", island)}
-      >
-        {/* Notificaciones (ocultas hasta tener feed real — ver NOTIFICATIONS_ENABLED) */}
-        {NOTIFICATIONS_ENABLED ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                className="relative flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                aria-label="Notificaciones"
-              >
-                <Bell className="h-4 w-4" />
-                {UNREAD_COUNT > 0 ? (
-                  <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-destructive" />
-                ) : null}
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="end"
-              className="max-h-[70vh] w-[min(20rem,calc(100vw-1.5rem))] overflow-y-auto"
-            >
-              <DropdownMenuLabel className="flex items-center justify-between">
-                Notificaciones
-                {UNREAD_COUNT > 0 ? (
-                  <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium">
-                    {UNREAD_COUNT} nuevas
-                  </span>
-                ) : null}
-              </DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              {NOTIFICATIONS.map((n) => {
-                const Icon = NOTIF_ICON[n.kind];
-                return (
-                  <DropdownMenuItem
-                    key={n.id}
-                    className="flex items-start gap-3 py-2.5"
-                  >
-                    <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted">
-                      <Icon className="h-3.5 w-3.5 text-muted-foreground" />
-                    </div>
-                    <div className="min-w-0 space-y-0.5">
-                      <p className="flex items-center gap-1.5 text-sm font-medium">
-                        {n.title}
-                        {!n.read ? (
-                          <span className="h-1.5 w-1.5 rounded-full bg-primary" />
-                        ) : null}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {n.detail}
-                      </p>
-                      <p className="text-[11px] text-muted-foreground">
-                        {formatDateTime(n.at)}
-                      </p>
-                    </div>
-                  </DropdownMenuItem>
-                );
-              })}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        ) : null}
-
-        {/* Tema */}
+      <div className="mt-auto grid shrink-0 grid-cols-1 gap-1 border-t border-white/15 pt-3">
         <button
           type="button"
           onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
-          className="hidden h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:flex"
-          aria-label="Cambiar tema"
+          className={item}
         >
-          <Sun className="h-4 w-4 dark:hidden" />
-          <Moon className="hidden h-4 w-4 dark:block" />
+          <Sun aria-hidden size={19} className="hidden dark:block" />
+          <Moon aria-hidden size={19} className="dark:hidden" />
+          <span className={labelStyle}>Cambiar tema</span>
         </button>
+        <button type="button" onClick={handleLogout} className={item}>
+          <LogOut aria-hidden size={19} />
+          <span className={labelStyle}>Cerrar sesión</span>
+        </button>
+        <Link
+          href="/perfil"
+          aria-label="Mi perfil"
+          aria-current={pathname === "/perfil" ? "page" : undefined}
+          onClick={closeMenus}
+          className="mt-2 flex min-w-0 items-center gap-3 overflow-hidden rounded-2xl bg-white/[0.065] p-1 hover:bg-white/10 hover:text-[#DFFF78] aria-[current=page]:ring-2 aria-[current=page]:ring-[#D9D6FF]"
+        >
+          <Avatar aria-hidden>
+            <AvatarFallback className="bg-[#D9D6FF] font-bold text-[#18211B]">
+              {getInitials(user.name)}
+            </AvatarFallback>
+          </Avatar>
+          <span className={cn(labelStyle, "min-w-0")}>
+            <strong className="block truncate text-[15px]">{user.name}</strong>
+            <span className="block truncate text-sm text-white/70">
+              {user.orgName}
+            </span>
+          </span>
+          <ChevronRight
+            aria-hidden
+            size={16}
+            className={cn(labelStyle, "ml-auto mr-1.5 shrink-0")}
+          />
+        </Link>
+      </div>
+    </>
+  );
 
-        {/* Avatar → menú de perfil */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
+  return (
+    <>
+      {/* La reserva no cambia de ancho. El panel crece sobre el contenido. */}
+      <div className="relative z-40 hidden w-[72px] shrink-0 lg:block">
+        <aside
+          ref={aside}
+          data-expanded={expanded}
+          aria-label="Navegación lateral"
+          onPointerEnter={(event) => {
+            if (event.pointerType !== "touch") setExpanded(true);
+          }}
+          onPointerLeave={(event) => {
+            if (
+              event.pointerType !== "touch" &&
+              !event.currentTarget.querySelector(":focus-visible")
+            ) {
+              setExpanded(false);
+            }
+          }}
+          onFocus={(event) => {
+            if (event.target.matches(":focus-visible")) setExpanded(true);
+          }}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget))
+              setExpanded(false);
+          }}
+          className={cn(
+            rail,
+            "group/rail absolute inset-y-0 left-0 flex w-full flex-col overflow-x-hidden overflow-y-auto px-3 py-5 [scrollbar-width:none] motion-safe:transition-[width,box-shadow] motion-safe:duration-200 motion-safe:ease-out",
+            expanded && "w-[232px] shadow-2xl",
+          )}
+        >
+          {brand}
+          <button
+            type="button"
+            aria-expanded={expanded}
+            aria-controls={railId}
+            onClick={() => setExpanded(!expanded)}
+            className={cn(
+              item,
+              "mt-2 hidden [@media(any-pointer:coarse)]:flex [@media(hover:none)]:flex",
+            )}
+          >
+            {expanded ? (
+              <PanelLeftClose aria-hidden />
+            ) : (
+              <PanelLeftOpen aria-hidden />
+            )}
+            <span className={labelStyle}>
+              {expanded ? "Contraer menú" : "Expandir menú"}
+            </span>
+          </button>
+          <div id={railId} className="flex flex-1 flex-col">
+            {links}
+          </div>
+        </aside>
+      </div>
+      <header
+        className={cn(
+          rail,
+          "flex items-center justify-between px-4 py-3 lg:hidden",
+        )}
+      >
+        {brand}
+        <Sheet open={open} onOpenChange={setOpen}>
+          <SheetTrigger asChild>
             <button
               type="button"
-              className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              aria-label="Perfil"
+              className="grid size-11 place-items-center rounded-full border border-white/20"
+              aria-label="Abrir menú"
             >
-              <Avatar className="h-9 w-9">
-                <AvatarFallback className="bg-primary/15 text-xs font-semibold">
-                  {getInitials(user.name)}
-                </AvatarFallback>
-              </Avatar>
+              <Menu aria-hidden />
             </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuLabel className="font-normal">
-              <p className="font-medium">{user.name}</p>
-              <p className="text-xs text-muted-foreground">{user.email}</p>
-            </DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            {/* Solo mobile: tema + notificaciones (en desktop van sueltos en el header) */}
-            <DropdownMenuItem
-              className="sm:hidden"
-              onSelect={(e) => {
-                e.preventDefault();
-                setTheme(resolvedTheme === "dark" ? "light" : "dark");
-              }}
-            >
-              <Sun className="h-4 w-4 dark:hidden" />
-              <Moon className="hidden h-4 w-4 dark:block" />
-              Cambiar tema
-            </DropdownMenuItem>
-            <DropdownMenuSeparator className="sm:hidden" />
-            <DropdownMenuItem asChild>
-              <Link href="/perfil">
-                <User className="h-4 w-4" />
-                Mi perfil
-              </Link>
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <Link href="/perfil">
-                <Settings className="h-4 w-4" />
-                Configuración
-              </Link>
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={handleLogout}>
-              <LogOut className="h-4 w-4" />
-              Cerrar sesión
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-    </header>
+          </SheetTrigger>
+          <SheetContent
+            side="left"
+            aria-describedby={undefined}
+            className={cn(
+              rail,
+              "flex w-[min(310px,90vw)] flex-col rounded-r-[26px] gap-0 overflow-y-auto border-0 px-4 pb-6 pt-5 [&>button:last-child]:grid [&>button:last-child]:size-11 [&>button:last-child]:place-items-center",
+            )}
+          >
+            <SheetTitle className="sr-only">Menú de Insyta</SheetTitle>
+            {brand}
+            {links}
+          </SheetContent>
+        </Sheet>
+      </header>
+    </>
   );
 }

@@ -204,3 +204,16 @@ it("descarta las conversaciones de la sesión anterior antes del bootstrap al vo
   );
   expect(load).toHaveBeenCalledTimes(1);
 });
+
+it("vuelve al paso de confirmación cuando se inició desde una invitación", async () => {
+  window.history.replaceState(null, "", "/login?next=/invitacion");
+  signIn.mockResolvedValue({ error: null });
+  renderLogin();
+  expect(screen.getByRole("link", { name: "Crear cuenta" })).toHaveAttribute(
+    "href",
+    "/register?next=/invitacion",
+  );
+  fill();
+  fireEvent.click(submit());
+  await waitFor(() => expect(replace).toHaveBeenCalledWith("/invitacion"));
+});

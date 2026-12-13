@@ -15,6 +15,8 @@ export type LlmKeyStatus = {
 export function useLlmKeys() {
   return useQuery({
     queryKey: ["llm-keys"],
+    // La clave puede cambiar en la pestaña de Perfil mientras se arma una auditoría.
+    refetchOnWindowFocus: "always",
     queryFn: () => api.get<LlmKeyStatus[]>("/api/v1/settings/llm-keys"),
   });
 }

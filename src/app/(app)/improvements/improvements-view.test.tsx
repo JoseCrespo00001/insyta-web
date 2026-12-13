@@ -38,6 +38,7 @@ vi.mock("../projects/[id]/sections/flujo-graph", () => ({
   FlujoGraph: () => null,
 }));
 vi.mock("@/lib/queries", () => ({
+  useMe: () => ({ data: { role: "owner" } }),
   useDashboard: () => ({
     data: {
       overview: {

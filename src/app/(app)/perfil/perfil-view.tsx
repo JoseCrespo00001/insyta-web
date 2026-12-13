@@ -1,9 +1,18 @@
 "use client";
 
 import * as React from "react";
-import { Bell, CreditCard, Plug, User } from "lucide-react";
+import Link from "next/link";
+import {
+  Bell,
+  CreditCard,
+  Plug,
+  User,
+  UsersRound,
+  KeyRound,
+} from "lucide-react";
 import { toast } from "sonner";
 
+import { QueryError } from "@/components/shared/query-error";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,18 +22,21 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
+
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Separator } from "@/components/ui/separator";
+
 import { getInitials } from "@/lib/auth/session";
 import { useSessionUser } from "@/lib/auth/use-session";
 import { useDeleteLlmKey, useLlmKeys, useSetLlmKey } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
+import { TeamSection } from "./team-section";
+
 const SECTIONS = [
   { key: "perfil", label: "Perfil", icon: User },
-  { key: "extensiones", label: "Extensiones", icon: Plug },
+  { key: "equipo", label: "Equipo", icon: UsersRound },
+  { key: "extensiones", label: "Proveedores de IA", icon: KeyRound },
+  { key: "integraciones", label: "Integraciones", icon: Plug },
   { key: "notificaciones", label: "Notificaciones", icon: Bell },
   { key: "facturacion", label: "Facturación", icon: CreditCard },
 ] as const;
@@ -35,49 +47,53 @@ function isSectionKey(value: string | undefined): value is SectionKey {
   return SECTIONS.some((s) => s.key === value);
 }
 
-export function PerfilView({ initialSection }: { initialSection?: string }) {
+export function PerfilView({
+  initialSection,
+  initialProject,
+}: {
+  initialSection?: string;
+  initialProject?: string;
+}) {
   // `initialSection` viene de ?section= (ej: el CTA del 402 apunta a
   // /perfil?section=extensiones, donde viven las API keys de LLM).
-  const [section, setSection] = React.useState<SectionKey>(
-    isSectionKey(initialSection) ? initialSection : "perfil",
-  );
+  const section = isSectionKey(initialSection) ? initialSection : "perfil";
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Perfil</h1>
-        <p className="text-muted-foreground">
-          Gestioná tu cuenta, integraciones y preferencias.
-        </p>
+        <h1 className="text-3xl font-bold tracking-tight">Perfil</h1>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-4">
-        {/* Menú (1/3) */}
-        <nav className="lg:col-span-1">
-          <div className="space-y-1">
+      <div className="space-y-6">
+        <nav aria-label="Configuración">
+          <div className="flex flex-wrap gap-2">
             {SECTIONS.map(({ key, label, icon: Icon }) => (
-              <button
+              <Link
                 key={key}
-                type="button"
-                onClick={() => setSection(key)}
+                href={`/perfil?section=${key}`}
+                scroll={false}
+                aria-current={section === key ? "page" : undefined}
                 className={cn(
-                  "flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                  "flex min-h-11 items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-colors",
                   section === key
-                    ? "bg-primary/15 text-foreground"
+                    ? "bg-primary text-primary-foreground"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground",
                 )}
               >
                 <Icon className="h-4 w-4 shrink-0" />
                 {label}
-              </button>
+              </Link>
             ))}
           </div>
         </nav>
 
-        {/* Contenido (3/4) */}
         <div className="lg:col-span-3">
           {section === "perfil" ? <PerfilSection /> : null}
-          {section === "extensiones" ? <ExtensionesSection /> : null}
+          {section === "equipo" ? (
+            <TeamSection initialProject={initialProject} />
+          ) : null}
+          {section === "extensiones" ? <ApiKeyCard /> : null}
+          {section === "integraciones" ? <ExtensionesSection /> : null}
           {section === "notificaciones" ? <NotificacionesSection /> : null}
           {section === "facturacion" ? <FacturacionSection /> : null}
         </div>
@@ -92,9 +108,6 @@ function PerfilSection() {
     <Card>
       <CardHeader>
         <CardTitle>Datos del usuario</CardTitle>
-        <CardDescription>
-          Tu información personal y de la cuenta.
-        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
         <div className="flex items-center gap-4">
@@ -103,68 +116,39 @@ function PerfilSection() {
               {getInitials(user.name)}
             </AvatarFallback>
           </Avatar>
-          <Button variant="outline" size="sm">
-            Cambiar foto
-          </Button>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-2">
-            <Label htmlFor="name">Nombre</Label>
-            <Input key={`n-${user.name}`} id="name" defaultValue={user.name} />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="email">Email</Label>
-            <Input
-              key={`e-${user.email}`}
-              id="email"
-              type="email"
-              defaultValue={user.email}
-              disabled
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="org">Organización</Label>
-            <Input
-              key={`o-${user.orgName}`}
-              id="org"
-              defaultValue={user.orgName}
-              disabled
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="role">Rol</Label>
-            <Input
-              key={`r-${user.role}`}
-              id="role"
-              defaultValue={user.role || "owner"}
-              disabled
-            />
+          <div className="min-w-0 [overflow-wrap:anywhere]">
+            <p className="text-xl font-semibold">{user.name}</p>
+            <p className="text-muted-foreground">{user.email}</p>
           </div>
         </div>
-
-        <Separator />
-
-        <div className="space-y-2">
-          <Label htmlFor="pwd">Contraseña</Label>
-          <Input id="pwd" type="password" placeholder="••••••••" />
-        </div>
-
-        <div className="flex justify-end">
-          <Button onClick={() => toast.success("Cambios guardados")}>
-            Guardar cambios
-          </Button>
-        </div>
+        <dl className="grid gap-4 sm:grid-cols-2" aria-live="polite">
+          {[
+            ["Organización", user.orgName],
+            [
+              "Rol",
+              user.role && user.role !== "unknown"
+                ? user.role
+                : "Sin verificar",
+            ],
+          ].map(([field, value]) => (
+            <div key={field} className="rounded-2xl bg-muted p-4">
+              <dt className="text-sm text-muted-foreground">{field}</dt>
+              <dd className="font-semibold">
+                {user.loading ? "Cargando…" : value}
+              </dd>
+            </div>
+          ))}
+        </dl>
       </CardContent>
     </Card>
   );
 }
 
 const EXTENSIONS = [
-  { name: "WATI", detail: "WhatsApp Business (LATAM)", connected: true },
-  { name: "Respond.io", detail: "Multi-canal", connected: false },
-  { name: "Manychat", detail: "WhatsApp + Instagram", connected: false },
-  { name: "Slack", detail: "Alertas en tu canal", connected: false },
+  { name: "WATI", detail: "WhatsApp Business (LATAM)" },
+  { name: "Respond.io", detail: "Multi-canal" },
+  { name: "Manychat", detail: "WhatsApp + Instagram" },
+  { name: "Slack", detail: "Alertas en tu canal" },
 ];
 
 const LLM_PROVIDERS = [
@@ -172,13 +156,13 @@ const LLM_PROVIDERS = [
     key: "anthropic",
     label: "Anthropic (Claude)",
     placeholder: "sk-ant-…",
-    hint: "Más confiable para el rubric de evaluación. Recomendado.",
+    hint: "Al elegir Claude, Anthropic procesa los mensajes de la auditoría.",
   },
   {
     key: "deepseek",
     label: "DeepSeek",
     placeholder: "sk-…",
-    hint: "Más barato. Compatible con OpenAI. (Datos van a DeepSeek.)",
+    hint: "Al elegir este motor, DeepSeek procesa los mensajes de la auditoría.",
   },
 ];
 
@@ -201,7 +185,9 @@ function ProviderKeyCard({
   const deleteKey = useDeleteLlmKey();
   const [value, setValue] = React.useState("");
 
+  const busy = isLoading || setKey.isPending || deleteKey.isPending;
   function save() {
+    if (busy) return;
     const key = value.trim();
     if (key.length < 8) {
       toast.error("Pegá una API key válida");
@@ -248,8 +234,15 @@ function ProviderKeyCard({
               variant="outline"
               size="sm"
               className="text-destructive hover:text-destructive"
-              disabled={deleteKey.isPending}
+              disabled={busy}
+              aria-label={`Eliminar clave de ${label}`}
               onClick={() => {
+                if (
+                  !window.confirm(
+                    `¿Eliminar la clave de ${label} para tu organización?`,
+                  )
+                )
+                  return;
                 const toastId = toast.loading(
                   `Eliminando API key de ${label}…`,
                 );
@@ -271,31 +264,45 @@ function ProviderKeyCard({
           </div>
         ) : (
           <p className="text-sm text-muted-foreground">
-            Sin cargar. El judge con este motor va a fallar hasta que la pongas.
+            Agregá una clave para auditar con este proveedor.
           </p>
         )}
 
-        <div className="flex gap-2">
+        <form
+          className="flex flex-wrap gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save();
+          }}
+        >
           <Input
+            disabled={busy}
+            className="min-w-0 flex-1 basis-36"
+            aria-label={`Clave de ${label}`}
             type="password"
             placeholder={placeholder}
             autoComplete="off"
             value={value}
             onChange={(e) => setValue(e.target.value)}
           />
-          <Button onClick={save} disabled={setKey.isPending || !value.trim()}>
+          <Button
+            type="submit"
+            aria-label={`Guardar clave de ${label}`}
+            disabled={busy || !value.trim()}
+          >
             {setKey.isPending ? "Guardando…" : "Guardar"}
           </Button>
-        </div>
+        </form>
       </CardContent>
     </Card>
   );
 }
 
 function ApiKeyCard() {
-  const { data: keys = [], isLoading } = useLlmKeys();
+  const { data: keys = [], isLoading, error, refetch } = useLlmKeys();
+  if (error) return <QueryError error={error} retry={() => void refetch()} />;
   return (
-    <div className="space-y-4">
+    <div className="grid gap-4 lg:grid-cols-2">
       {LLM_PROVIDERS.map((p) => (
         <ProviderKeyCard
           key={p.key}
@@ -314,14 +321,17 @@ function ApiKeyCard() {
 function ExtensionesSection() {
   return (
     <div className="space-y-4">
-      <div>
-        <h2 className="text-lg font-semibold">Extensiones</h2>
-        <p className="text-sm text-muted-foreground">
-          Conectá tus plataformas para ingestar conversaciones.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold">Integraciones</h2>
+          <p className="text-sm text-muted-foreground">
+            Importá los chats desde la pestaña Conversaciones de tu proyecto.
+          </p>
+        </div>
+        <Button asChild>
+          <Link href="/projects">Elegir proyecto</Link>
+        </Button>
       </div>
-
-      <ApiKeyCard />
 
       <div className="grid gap-4 sm:grid-cols-2">
         {EXTENSIONS.map((e) => (
@@ -331,9 +341,7 @@ function ExtensionesSection() {
                 <p className="font-medium">{e.name}</p>
                 <p className="text-sm text-muted-foreground">{e.detail}</p>
               </div>
-              <Button variant={e.connected ? "outline" : "default"} size="sm">
-                {e.connected ? "Conectado" : "Conectar"}
-              </Button>
+              <span className="text-sm text-muted-foreground">En estudio</span>
             </CardContent>
           </Card>
         ))}
@@ -341,75 +349,28 @@ function ExtensionesSection() {
     </div>
   );
 }
-
-const NOTIF_PREFS = [
-  { key: "audit", label: "Auditoría completada", defaultOn: true },
-  { key: "suspicious", label: "Conversación sospechosa", defaultOn: true },
-  {
-    key: "improvement",
-    label: "Nuevas sugerencias de mejora",
-    defaultOn: true,
-  },
-  { key: "update", label: "Novedades del producto", defaultOn: false },
-];
 
 function NotificacionesSection() {
   return (
     <Card>
       <CardHeader>
         <CardTitle>Notificaciones</CardTitle>
-        <CardDescription>Elegí qué querés recibir.</CardDescription>
+        <CardDescription>
+          Las preferencias de notificaciones todavía no están disponibles.
+        </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-3">
-        {NOTIF_PREFS.map((p) => (
-          <label
-            key={p.key}
-            className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm"
-          >
-            <span>{p.label}</span>
-            <Checkbox defaultChecked={p.defaultOn} />
-          </label>
-        ))}
-      </CardContent>
     </Card>
   );
 }
-
 function FacturacionSection() {
   return (
-    <div className="space-y-4">
-      <Card>
-        <CardHeader>
-          <CardTitle>Créditos</CardTitle>
-          <CardDescription>
-            Pay-as-you-use · 1 crédito = 1 conversación.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <p className="text-3xl font-bold tracking-tight">7.474</p>
-          <p className="text-sm text-muted-foreground">créditos disponibles</p>
-        </CardContent>
-      </Card>
-      <div className="grid gap-4 sm:grid-cols-3">
-        {[
-          { name: "Mini", credits: "2.000", price: "$50" },
-          { name: "Pro", credits: "7.500", price: "$150" },
-          { name: "Scale", credits: "30.000", price: "$500" },
-        ].map((pack) => (
-          <Card key={pack.name}>
-            <CardContent className="space-y-2 p-4 text-center">
-              <p className="font-medium">{pack.name}</p>
-              <p className="text-2xl font-bold">{pack.price}</p>
-              <p className="text-sm text-muted-foreground">
-                {pack.credits} créditos
-              </p>
-              <Button variant="outline" size="sm" className="w-full">
-                Comprar
-              </Button>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-    </div>
+    <Card>
+      <CardHeader>
+        <CardTitle>Facturación</CardTitle>
+        <CardDescription>
+          La compra de créditos todavía no está disponible.
+        </CardDescription>
+      </CardHeader>
+    </Card>
   );
 }

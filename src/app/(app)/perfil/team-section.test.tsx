@@ -1,0 +1,117 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  act,
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+} from "@testing-library/react";
+import { it, expect, vi, afterEach } from "vitest";
+import * as apiModule from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
+import { TeamSection } from "./team-section";
+
+const { changeOrg } = vi.hoisted(() => ({ changeOrg: vi.fn() }));
+vi.mock("@/lib/auth/organization", () => ({ switchOrganization: changeOrg }));
+vi.mock("@/lib/queries", () => ({
+  useProjects: () => ({
+    data: [
+      { name: "Proyecto", publicId: "p1" },
+      { name: "Proyecto", publicId: "p2" },
+    ],
+  }),
+}));
+
+function setup(admin = true, project = "p2") {
+  const client = new QueryClient();
+  const get = vi.spyOn(api, "get").mockImplementation(async (path) => {
+    if (path.endsWith("/organizations"))
+      return {
+        currentOrgId: "a",
+        organizations: [
+          { name: "Personal", orgId: "a", role: "owner" },
+          { name: "Equipo", orgId: "b", role: "viewer" },
+        ],
+      };
+    if (path.endsWith("/invitations")) return { invitations: [] };
+    throw new Error("Ruta imprevista");
+  });
+  const fetch = vi.spyOn(apiModule, "apiFetch").mockResolvedValue({
+    members: [{ id: "u1", name: "Ana" }],
+    currentUserId: "u1",
+    canDistribute: admin,
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <TeamSection initialProject={project} />
+    </QueryClientProvider>,
+  );
+  return { client, get, fetch };
+}
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.resetAllMocks();
+});
+
+async function invite() {
+  const email = await screen.findByRole("textbox", {
+    name: "Correo de la persona",
+  });
+  fireEvent.change(email, { target: { value: "invitada@example.test" } });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Crear invitación" }));
+  });
+}
+
+it("usa el proyecto elegido y descarta el enlace al cambiar de proyecto sin cachear el secreto", async () => {
+  const token = "x".repeat(43);
+  const post = vi.spyOn(api, "post").mockResolvedValue({ token });
+  const { client } = setup();
+  await invite();
+  const link = await screen.findByRole("textbox", {
+    name: "Enlace de invitación",
+  });
+  expect(link).toHaveValue(
+    window.location.origin + "/invitacion#token=" + token,
+  );
+  expect(post).toHaveBeenCalledWith("/api/v1/projects/p2/invitations", {
+    email: "invitada@example.test",
+  });
+  expect(client.getMutationCache().getAll()).toHaveLength(0);
+  expect(JSON.stringify(client.getQueriesData({}))).not.toContain(token);
+  const select = screen.getByRole("combobox", { name: "Proyecto" });
+  expect(select).toHaveDisplayValue("Proyecto · p2");
+  fireEvent.change(select, { target: { value: "p1" } });
+  expect(screen.queryByLabelText("Enlace de invitación")).toBeNull();
+  expect(await screen.findByLabelText("Correo de la persona")).toHaveValue("");
+});
+
+it("no consulta invitaciones del proyecto sin permisos y permite cambiar de organización", async () => {
+  const { get } = setup(false);
+  expect(await screen.findByText(/Solo la administración/)).toBeVisible();
+  expect(get).not.toHaveBeenCalledWith("/api/v1/projects/p2/invitations");
+  expect(screen.queryByLabelText("Correo de la persona")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Organización"), {
+    target: { value: "b" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Cambiar organización" }));
+  await waitFor(() => expect(changeOrg).toHaveBeenCalledWith("b"));
+});
+
+it("no genera un nuevo enlace para una invitación pendiente", async () => {
+  vi.spyOn(api, "post").mockRejectedValue(new ApiError(409, ""));
+  setup();
+  await invite();
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    /invitación pendiente/,
+  );
+  expect(screen.queryByLabelText("Enlace de invitación")).toBeNull();
+});
+
+it("no sustituye el proyecto solicitado por otro si falta el acceso", async () => {
+  const { fetch } = setup(true, "desconocido");
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    /proyecto solicitado/,
+  );
+  expect(fetch).not.toHaveBeenCalled();
+});

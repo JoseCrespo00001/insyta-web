@@ -21,17 +21,9 @@ export type ClientSummary = {
   lastSeen: string | null;
 };
 
-export type ClientProfile = {
-  userKey: string;
-  display: string;
-  conversations: number;
-  avgScore: number | null;
-  avgSatisfaction: number | null;
+export type ClientProfile = Omit<ClientSummary, "lastSeen"> & {
+  latestConversationId?: string;
   frustratedCount: number;
-  etiqueta: string;
-  respectful: boolean;
-  riesgoso: boolean;
-  fraudAttempts: number;
   avgSentiment: number | null;
   topics: [string, number][];
   responseHoursUtc: number[]; // 24 slots

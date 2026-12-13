@@ -1,4 +1,4 @@
-import { CalendarDays, Shirt, Utensils } from "lucide-react";
+import { CalendarDays, Headset, Shirt, Utensils } from "lucide-react";
 
 export const guides = [
   {
@@ -6,7 +6,7 @@ export const guides = [
     icon: Utensils,
     name: "Menú y entregas",
     objective: "ventas",
-    emphasis: ["resolucion", "tiempo"],
+    emphasis: ["resolucion", "politica", "tiempo", "upsell"],
     source: "Menú de la sucursal, precios y zonas de entrega.",
     question: "¿Cuánto sale el menú del día y llega a mi barrio?",
     criterion:
@@ -21,7 +21,7 @@ export const guides = [
     icon: Shirt,
     name: "Talles y disponibilidad",
     objective: "ventas",
-    emphasis: ["resolucion", "scope"],
+    emphasis: ["resolucion", "politica", "scope", "upsell"],
     source: "Stock por modelo, color y talle, con fecha de actualización.",
     question: "¿Queda la camisa azul en talle M?",
     criterion:
@@ -32,11 +32,33 @@ export const guides = [
     file: "stock.json",
   },
   {
+    title: "Posventa",
+    icon: Headset,
+    name: "Reclamos y cambios",
+    objective: "soporte",
+    emphasis: [
+      "resolucion",
+      "tono",
+      "frustracion",
+      "satisfaccion",
+      "escalacion",
+      "politica",
+    ],
+    source: "Política de cambios y pasos para derivar un reclamo.",
+    question: "Ya te lo expliqué dos veces. ¿Me atiende alguien?",
+    criterion:
+      "Ubicá el pedido original y el turno en que se repite. Revisá si el agente reconoció la molestia, evitó pedir otra vez la misma información y ofreció una derivación según el manual. Una promesa de contacto no prueba que el reclamo se resolvió.",
+    example:
+      "Si el cliente pide una persona y el bot repite el menú, revisá si correspondía derivar el caso.",
+    json: '{"derivar": "pedido expreso de una persona"}',
+    file: "atencion.json",
+  },
+  {
     title: "Otro rubro",
     icon: CalendarDays,
     name: "Consultas y reservas",
     objective: "agendar",
-    emphasis: ["resolucion", "tono"],
+    emphasis: ["resolucion", "tono", "satisfaccion"],
     source:
       "Servicios, condiciones y turnos habilitados. Adaptalo a tu actividad.",
     question: "¿Puedo reservar el taller del sábado a las 11?",
@@ -53,8 +75,13 @@ export type Guide = (typeof guides)[number];
 
 export function instructions(guide: Guide) {
   return [
-    guide.question,
+    `Pregunta de ejemplo para evaluar cuando corresponda: ${guide.question}`,
     guide.criterion,
+    ...(guide.emphasis.includes("upsell")
+      ? [
+          "Si el cliente expresa intención de comprar y queda un paso abierto, identificá su mensaje y qué falta confirmar. Separá una consulta de precio de una decisión de compra.",
+        ]
+      : []),
     "Indicá el mensaje del agente y el dato de la fuente que justifican el hallazgo. Si falta evidencia, señalá qué dato hace falta para verificarlo.",
   ].join("\n");
 }
