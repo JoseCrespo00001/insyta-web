@@ -774,6 +774,11 @@ export function ReportView({
             )}
           </div>
         </div>
+        {auditId && signal && (
+          <p className="text-sm text-muted-foreground" role="status">
+            El CSV se puede descargar para la auditoría completa o para un segmento.
+          </p>
+        )}
         {onSelectConversation && ordered.length > 0 && (
           <p className="text-xs text-muted-foreground">
             En versiones sin historial, el chat puede mostrar una evaluación

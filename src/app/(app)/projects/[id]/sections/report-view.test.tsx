@@ -248,6 +248,46 @@ it("filtra oportunidades con mensaje aunque haya frustración y no infiere compr
   expect(screen.getByRole("button", { name: "Descargar CSV" })).toBeEnabled();
 });
 
+it("explica el alcance del CSV al filtrar por señal y exporta el segmento elegido al quitarla", async () => {
+  const download = vi.mocked(downloadAuditServerCsv);
+  download.mockClear();
+  render(
+    <ReportView
+      report={report([chat("Uno", true), chat("Dos", false)])}
+      auditId="a1"
+    />,
+  );
+  const filters = within(
+    screen.getByRole("group", { name: "Filtrar por señal" }),
+  );
+  const conversations = within(
+    screen.getByRole("region", { name: "Conversaciones auditadas" }),
+  );
+  const csvHelp =
+    "El CSV se puede descargar para la auditoría completa o para un segmento.";
+
+  fireEvent.click(filters.getByRole("button", { name: /^Sin resolver/ }));
+  expect(conversations.queryByRole("button", { name: /CSV/ })).toBeNull();
+  expect(conversations.getByText(csvHelp)).toBeVisible();
+
+  fireEvent.click(conversations.getByRole("button", { name: "Quitar filtro" }));
+  expect(conversations.queryByText(csvHelp)).toBeNull();
+  expect(
+    conversations.getByRole("button", { name: "Descargar CSV" }),
+  ).toBeEnabled();
+
+  fireEvent.change(conversations.getByLabelText("Filtrar por segmento"), {
+    target: { value: "neutral" },
+  });
+  expect(download).not.toHaveBeenCalled();
+  fireEvent.click(conversations.getByRole("button", { name: "CSV · Neutral" }));
+  expect(download.mock.calls).toEqual([["a1", "neutral"]]);
+  await conversations.findByRole("button", {
+    name: "CSV · Neutral",
+    busy: false,
+  });
+});
+
 it("calcula resolución solo con casos respaldados y distingue evidencia ausente de cero oportunidades", () => {
   const a = chat("Primero", true),
     b = chat("Segundo", false);
