@@ -194,6 +194,12 @@ function ProjectSummaryCard({
   label: string;
 }) {
   const running = p.auditStatus === "running";
+  const { conversations, scoredConversations } = p;
+  const chatCount = `${conversations} ${conversations === 1 ? "chat" : "chats"}`;
+  const coverageText =
+    scoredConversations == null
+      ? null
+      : `${scoredConversations} de ${chatCount} con puntaje`;
   const suggestions = `${p.suggestionsOpen} ${p.suggestionsOpen === 1 ? "sugerencia" : "sugerencias"}`;
   const actions = (running || p.suggestionsOpen > 0) && (
     <>
@@ -223,19 +229,30 @@ function ProjectSummaryCard({
   );
   return (
     <ProjectCard project={p} label={label} actions={actions}>
-      <p>
-        {p.conversations}{" "}
-        {p.conversations === 1 ? "conversación" : "conversaciones"}{" "}
-        {p.scoredConversations != null && (
-          <> · {p.scoredConversations} con puntaje</>
-        )}
-        {p.flujos > 0 && (
+      <div className="space-y-1">
+        {coverageText == null ? (
           <>
-            {" "}
-            · {p.flujos} {p.flujos === 1 ? "flujo" : "flujos"}
+            <p>{chatCount}</p>
+            <p>Cobertura no disponible</p>
+          </>
+        ) : (
+          <>
+            <p>{coverageText}</p>
+            {conversations > 0 && (
+              <progress
+                className="block h-2 w-full accent-brand-text"
+                aria-label={`Cobertura de puntajes de ${label}`}
+                aria-valuetext={coverageText}
+                value={scoredConversations}
+                max={conversations}
+              />
+            )}
           </>
         )}
-      </p>
+        {p.flujos > 0 && (
+          <p>{p.flujos} {p.flujos === 1 ? "flujo" : "flujos"}</p>
+        )}
+      </div>
       {!running && p.lastAuditAt && (
         <p>
           Última auditoría ·{" "}

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import DashboardPage from "./page";
@@ -43,7 +43,7 @@ function show(overrides: Record<string, unknown>) {
       ...overrides,
     },
   });
-  render(<DashboardPage />);
+  return render(<DashboardPage />);
 }
 
 it.each([
@@ -79,6 +79,82 @@ it("distingue proyectos homónimos y separa las acciones de auditoría y mejora"
   expect(suggestion).toHaveAttribute("href", "/improvements?project=p1");
   expect(link("Consultas · p1")).not.toContainElement(audit);
   expect(link("Consultas · p1")).not.toContainElement(suggestion);
+});
+
+it("usa el singular para la cobertura de un solo chat", () => {
+  show({
+    projectSummaries: [{ ...project, conversations: 1, scoredConversations: 1 }],
+  });
+  expect(screen.getByText("1 de 1 chat con puntaje")).toBeVisible();
+  expect(screen.getByRole("progressbar")).toHaveAttribute(
+    "aria-valuetext",
+    "1 de 1 chat con puntaje",
+  );
+});
+
+it("muestra la cobertura de cada proyecto homónimo al cambiar la respuesta de la API", () => {
+  const partialProject = { ...project, conversations: 5, scoredConversations: 2 };
+  const legacyProject = { ...project, publicId: "p2", conversations: 4 };
+  const emptyProject = { ...project, publicId: "p3", scoredConversations: 0 };
+  const { rerender } = show({
+    projectSummaries: [
+      partialProject,
+      { ...legacyProject, scoredConversations: 0 },
+      emptyProject,
+    ],
+  });
+
+  const projectContent = (publicId: string) => {
+    const link = screen.getByRole("link", { name: `Consultas · ${publicId}` });
+    expect(link).toHaveAttribute("href", `/projects/${publicId}`);
+    const content = link.closest("h3")?.parentElement;
+    if (!content) throw new Error(`Falta el contenido del proyecto ${publicId}`);
+    return within(content);
+  };
+
+  const partial = projectContent("p1");
+  expect(partial.getByText("2 de 5 chats con puntaje")).toBeVisible();
+  const partialBar = partial.getByRole("progressbar", {
+    name: "Cobertura de puntajes de Consultas · p1",
+  });
+  expect(partialBar).toHaveProperty("position", 0.4);
+  expect(partialBar).toHaveAttribute("aria-valuetext", "2 de 5 chats con puntaje");
+
+  const unscored = projectContent("p2");
+  expect(unscored.getByText("0 de 4 chats con puntaje")).toBeVisible();
+  const unscoredBar = unscored.getByRole("progressbar", {
+    name: "Cobertura de puntajes de Consultas · p2",
+  });
+  expect(unscoredBar).toHaveProperty("position", 0);
+  expect(unscoredBar).toHaveAttribute(
+    "aria-valuetext",
+    "0 de 4 chats con puntaje",
+  );
+
+  const empty = projectContent("p3");
+  expect(empty.getByText("0 de 0 chats con puntaje")).toBeVisible();
+  expect(empty.queryByRole("progressbar")).not.toBeInTheDocument();
+
+  query.mockReturnValue({
+    data: {
+      overview,
+      projectSummaries: [partialProject, legacyProject, emptyProject],
+      recentActivity: [],
+    },
+  });
+  rerender(<DashboardPage />);
+
+  const legacy = projectContent("p2");
+  expect(legacy.getByText("4 chats")).toBeVisible();
+  expect(legacy.getByText("Cobertura no disponible")).toBeVisible();
+  expect(legacy.queryByText(/chats con puntaje/)).not.toBeInTheDocument();
+  expect(legacy.queryByRole("progressbar")).not.toBeInTheDocument();
+
+  const retained = projectContent("p1").getByRole("progressbar", {
+    name: "Cobertura de puntajes de Consultas · p1",
+  });
+  expect(retained).toHaveProperty("position", 0.4);
+  expect(retained).toHaveAttribute("aria-valuetext", "2 de 5 chats con puntaje");
 });
 
 it("mantiene el denominador de satisfacción y explica el origen de los indicadores", () => {
