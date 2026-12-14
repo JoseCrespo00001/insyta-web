@@ -12,19 +12,6 @@ export type Project = {
   companyContext?: string | null; // datos de la empresa (los usa el judge)
 };
 
-// ── Detalle del proyecto (mock; la lógica real la hace el backend) ──
-
-/** Un flujo de agentes (JSON gigante). */
-export type Flujo = {
-  id: string;
-  name: string;
-  version: string;
-  sizeBytes: number;
-  agentCount: number;
-  createdAt: string; // ISO
-  json: string; // contenido pretty-printed (sample para el visor)
-};
-
 export type Satisfaction = "satisfecho" | "neutral" | "insatisfecho";
 
 /** Una conversación cargada por CSV. */
@@ -164,45 +151,16 @@ export type EmphasisOption = {
   label: string;
 };
 
-/** Sugerencia de mejora del flujo. */
+/** Sugerencia de mejora de la auditoría. */
 export type Suggestion = {
   title: string;
   detail: string;
   impact: string; // ej: "+12% satisfacción estimada"
-  node_json?: string | null; // snippet JSON del nodo a agregar al flujo
-  prompt?: string | null; // prompt para pasarle a la IA del flujo
-  // Prompt 2/4: sugerencias accionables cuando no hay flujo cargado. Keys en
-  // snake_case porque el back las pasa tal cual (queries/audits.ts no remapea).
+  // Los campos de la sugerencia llegan sin traducir desde el reporte.
   evidencia?: string | null; // qué issues + cuántos mensajes + ejemplos reales
   causa_probable?: string | null; // hipótesis en una frase
   parche_prompt?: string | null; // bloque de system prompt pegable (copiable)
   como_verificar?: string | null; // cómo reauditar y qué esperar
-};
-
-/** Un paso de la ejecución del flujo (al probarlo). */
-export type RunStep = {
-  node: string; // "Chat Input", "Supervisor · router", "Agente Ventas", "Response"
-  detail: string;
-  status: "ok" | "warning" | "error";
-};
-
-/** Resultado de correr el flujo sobre un mensaje de prueba. */
-export type FlujoRun = {
-  input: string;
-  route: string;
-  steps: RunStep[];
-  resolved: boolean;
-  response: string;
-  predictedSatisfaction: Satisfaction;
-};
-
-/** Mejora de un flujo con su justificación y las conversaciones que la motivaron. */
-export type FlujoImprovement = {
-  title: string;
-  detail: string;
-  impact: string;
-  why: string; // dato concreto que justifica la mejora
-  conversations: Conversation[]; // las que necesitaron esta mejora
 };
 
 /** Ataques adversariales agregados (Prompt 3/4): repelidos vs cedidos. */
@@ -260,20 +218,9 @@ export type UploadGroup = {
   conversations: Conversation[];
 };
 
-/** Lo que se envía al backend para correr una auditoría. */
-export type AuditPayload = {
-  flujoId: string;
-  conversationIds: string[];
-  emphasis: string[]; // keys de EmphasisOption
-  freeText: string;
-};
-
-/** Una auditoría corrida sobre un flujo + conversaciones. */
 export type Audit = {
   id: string;
   name: string;
-  flujoId: string;
-  flujoName: string;
   conversationCount: number;
   evaluatedCount: number; // conversaciones ya procesadas (progreso)
   emphasis: string[]; // keys de EmphasisOption

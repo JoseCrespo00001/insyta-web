@@ -4,6 +4,7 @@ import { SupervisorManager } from "./supervisor-manager";
 import { guides } from "./supervisor-guides";
 
 const hooks = vi.hoisted(() => ({
+  me: vi.fn(),
   projects: vi.fn(),
   supervisors: vi.fn(),
   create: vi.fn(),
@@ -13,7 +14,7 @@ const hooks = vi.hoisted(() => ({
 
 vi.mock("@/lib/queries", () => ({
   useProjects: hooks.projects,
-  useFlows: () => ({ data: [] }),
+  useMe: hooks.me,
   useSupervisors: hooks.supervisors,
   useCreateSupervisor: (project: string) => ({
     mutateAsync: (body: unknown) => hooks.create(project, body),
@@ -32,7 +33,6 @@ const saved = {
   defaultObjective: "ventas",
   defaultFreeText: "¿Hay cobertura?",
   defaultEmphasis: ["tono"],
-  flujoId: null,
 };
 const projects = [
   { publicId: "p1", name: "Centro" },
@@ -41,6 +41,7 @@ const projects = [
 
 beforeEach(() => {
   vi.resetAllMocks();
+  hooks.me.mockReturnValue({ data: { role: "owner" } });
   hooks.projects.mockReturnValue({ data: projects });
   hooks.supervisors.mockImplementation((project: string) => ({
     data: project === "p1" ? [saved] : [],
@@ -82,7 +83,6 @@ it.each(guides)(
     await screen.findByText("Del supervisor al reporte");
     expect(hooks.create).toHaveBeenCalledWith("p1", {
       name: guide.name,
-      flujoId: null,
       attachedData: null,
       knowledgeBase: null,
       defaultObjective: guide.objective,
@@ -153,7 +153,6 @@ it("separa los borradores, respeta la edición y enlaza el proyecto elegido", as
     defaultObjective: saved.defaultObjective,
     defaultEmphasis: saved.defaultEmphasis,
     defaultFreeText: saved.defaultFreeText,
-    flujoId: null,
   });
   changeProject("p2");
   expect(screen.getByLabelText("Nombre")).toHaveValue(
@@ -318,4 +317,31 @@ it("evita guardar en el primer proyecto al abrir un destino sin acceso", () => {
   expect(hooks.supervisors).not.toHaveBeenCalledWith("p1");
   changeProject("p2");
   expect(screen.getByLabelText("Proyecto")).toHaveValue("p2");
+});
+
+it("ofrece ejemplos solo en borradores nuevos y deja las fuentes vacías", () => {
+  render(<SupervisorManager />);
+  click("Nuevo supervisor");
+  click("Reservas");
+  expect(screen.getByLabelText("Nombre")).toHaveValue("Reservas pendientes");
+  const input = screen.getByLabelText<HTMLTextAreaElement>(
+    "Preguntas y criterios de revisión",
+  );
+  expect(input.value).toContain("«Reservame» y «Resérvame»");
+  expect(screen.getByLabelText("Manual de atención")).toHaveValue("");
+  expect(
+    screen.queryByRole("button", { name: "Seguimiento comercial" }),
+  ).toBeNull();
+  expect(hooks.create).not.toHaveBeenCalled();
+});
+
+it("un lector ve los supervisores y ejemplos sin controles de escritura", () => {
+  hooks.me.mockReturnValue({ data: { role: "viewer" } });
+  render(<SupervisorManager />);
+  expect(screen.getByRole("heading", { name: "Atención" })).toBeVisible();
+  expect(
+    screen.queryByRole("button", {
+      name: /^(Editar |Eliminar |Usar guía de |Nuevo supervisor)/,
+    }),
+  ).toBeNull();
 });

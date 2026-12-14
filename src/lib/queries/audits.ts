@@ -9,7 +9,6 @@ export type AuditPayload = {
   name?: string;
   objective?: string;
   provider?: string;
-  flujoId?: string;
   supervisorId?: string;
   conversationIds: string[];
   reviewerIds?: string[];
@@ -23,8 +22,6 @@ export type AuditPayload = {
 export type AuditDto = {
   id: string;
   name: string;
-  flujoId: string | null;
-  flujoName: string | null;
   conversationCount: number;
   evaluatedCount: number;
   emphasis: string[];

@@ -39,7 +39,7 @@ export function ProjectsView() {
   function handleDeleteProject(id: string, name: string) {
     if (
       !window.confirm(
-        `¿Eliminar el proyecto "${name}"? Se borran sus conversaciones, flujos y auditorías. No se puede deshacer.`,
+        `¿Eliminar el proyecto "${name}"? Se borran sus conversaciones y auditorías. No se puede deshacer.`,
       )
     )
       return;

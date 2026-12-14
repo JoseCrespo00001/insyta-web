@@ -5,15 +5,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 
 // ── Supervisores ────────────────────────────────────────────────────────────
-// Un Supervisor es el cerebro reusable de auditoría: bundlea flow + knowledge
-// base + attached_data (fuente de verdad: precios.json/info.json) + defaults de
-// objetivo/énfasis. Al crear una auditoría se elige un Supervisor.
-
+// Cada supervisor reúne referencias del negocio y criterios de auditoría.
 export type Supervisor = {
   id: string;
   name: string;
-  flujoId: string | null;
-  flujoName: string | null;
   knowledgeBase: string | null;
   attachedData: Record<string, unknown> | null;
   attachedKeys: string[];
@@ -25,7 +20,6 @@ export type Supervisor = {
 
 export type SupervisorInput = {
   name: string;
-  flujoId?: string | null;
   knowledgeBase?: string | null;
   attachedData?: Record<string, unknown> | null;
   defaultObjective?: string | null;

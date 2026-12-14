@@ -232,7 +232,6 @@ it("abre el Kanban de la auditoría indicada por la tarjeta", async () => {
   };
   client.setQueryData(["audits", "p1"], [audit]);
   client.setQueryData(["audit", "aud_1"], audit);
-  client.setQueryData(["flows", "p1"], []);
   client.setQueryData(["conversations", "p1"], { items: [] });
   client.setQueryData(["reviews", "aud_1"], {
     cards: [],
@@ -260,7 +259,6 @@ it("prepara solo el chat elegido y no inicia la auditoría al abrir el proyecto"
   client.setQueryData(["conversations", "p1"], {
     items: groups[0].conversations,
   });
-  client.setQueryData(["flows", "p1"], []);
   client.setQueryData(["audits", "p1"], []);
   client.setQueryData(["uploads", "p1"], []);
   client.setQueryData(["supervisors", "p1"], []);

@@ -13,7 +13,6 @@ export type ProjectSummary = {
   score: number | null;
   scoreDelta: number | null; // vs semana anterior
   conversations: number;
-  flujos: number;
   improvementsApplied: number;
   suggestionsOpen: number;
   openAlerts: number;
@@ -29,7 +28,6 @@ export const PROJECT_SUMMARIES: ProjectSummary[] = [
     score: 58,
     scoreDelta: -14,
     conversations: 12,
-    flujos: 2,
     improvementsApplied: 1,
     suggestionsOpen: 3,
     openAlerts: 1,
@@ -43,7 +41,6 @@ export const PROJECT_SUMMARIES: ProjectSummary[] = [
     score: 71,
     scoreDelta: 4,
     conversations: 34,
-    flujos: 1,
     improvementsApplied: 0,
     suggestionsOpen: 2,
     openAlerts: 0,

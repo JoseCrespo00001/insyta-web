@@ -17,7 +17,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { formatDateTime } from "@/lib/format";
-import { useAudit, useFlow } from "@/lib/queries";
+import { useAudit } from "@/lib/queries";
 import { PersonalAuditPanel } from "./personal-audit-panel";
 import type { Audit, Report, Conversation } from "@/lib/projects/types";
 
@@ -57,11 +57,6 @@ export function AuditoriasTab({
   const viewingReport: Report = ((
     auditDetail as { report?: Report } | undefined
   )?.report ?? viewing?.report) as Report;
-  // Flujo auditado: su JSON habilita "Copiar flujo completo (con el nodo)".
-  const { data: viewingFlow } = useFlow(
-    viewing?.flujoId ?? "",
-    Boolean(viewing?.flujoId),
-  );
 
   // Vista dedicada: conversación (desde una fallida del reporte).
   const viewingConv =
@@ -123,8 +118,8 @@ export function AuditoriasTab({
                 ) : null}
               </div>
               <p className="text-sm text-muted-foreground">
-                {viewing.flujoName} · {viewing.conversationCount} conversaciones
-                · {formatDateTime(viewing.createdAt)}
+                {viewing.conversationCount} conversaciones ·{" "}
+                {formatDateTime(viewing.createdAt)}
               </p>
             </div>
             {auditDetail &&
@@ -200,7 +195,6 @@ export function AuditoriasTab({
                           messageId,
                         })
                       }
-                      flowJson={viewingFlow?.json}
                       auditId={viewing.id}
                     />
                   </TabsContent>
@@ -243,7 +237,7 @@ export function AuditoriasTab({
               <ClipboardList className="h-6 w-6 text-brand-text" />
             </div>
             <p className="text-sm text-muted-foreground">
-              Elegí un flujo y las conversaciones a evaluar.
+              Elegí las conversaciones a evaluar.
             </p>
           </CardContent>
         </Card>
@@ -269,7 +263,7 @@ export function AuditoriasTab({
                   ) : null}
                 </CardTitle>
                 <CardDescription>
-                  {a.flujoName} · {a.conversationCount} conversaciones ·{" "}
+                  {a.conversationCount} conversaciones ·{" "}
                   {formatDateTime(a.createdAt)}
                 </CardDescription>
               </CardHeader>

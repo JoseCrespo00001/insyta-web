@@ -11,7 +11,6 @@ import { AuditComposer } from "./sections/audit-composer";
 import { AuditoriasTab } from "./sections/auditorias-tab";
 import { ClientesTab } from "./sections/clientes-tab";
 import { ConversacionesTab } from "./sections/conversaciones-tab";
-import { FlujosTab } from "./sections/flujos-tab";
 import { ResumenTab } from "./sections/resumen-tab";
 import { QueryError } from "@/components/shared/query-error";
 import { Button } from "@/components/ui/button";
@@ -22,7 +21,6 @@ import {
   useConversations,
   useCreateAudit,
   useDeleteConversation,
-  useFlows,
   useMe,
   useProjects,
 } from "@/lib/queries";
@@ -35,7 +33,6 @@ const tabs = {
   conversaciones: "Conversaciones",
   auditorias: "Auditorías",
   resumen: "Resumen",
-  flujos: "Flujos",
   clientes: "Clientes",
 };
 
@@ -90,12 +87,6 @@ export function ProjectDetailView({ projectId }: { projectId: string }) {
         ? "Cargando proyecto…"
         : `Proyecto · ${projectId}`;
   const {
-    data: flujos = [],
-    isLoading: loadingFlows,
-    error: flowError,
-    refetch: reloadFlows,
-  } = useFlows(projectId);
-  const {
     data: auditsData,
     isLoading: loadingAudits,
     error: auditError,
@@ -123,6 +114,13 @@ export function ProjectDetailView({ projectId }: { projectId: string }) {
     requestedTab && Object.hasOwn(tabs, requestedTab)
       ? requestedTab
       : "conversaciones";
+  React.useEffect(() => {
+    if (requestedTab === null || requestedTab === tab) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", tab);
+    window.history.replaceState(null, "", url);
+  }, [requestedTab, tab]);
+
   function showTab(
     next: string,
     auditId?: string,
@@ -224,7 +222,6 @@ export function ProjectDetailView({ projectId }: { projectId: string }) {
     name: string;
     objective: string;
     provider: string;
-    flujoId: string;
     supervisorId: string;
     conversationIds: string[];
     reviewerIds?: string[];
@@ -247,7 +244,6 @@ export function ProjectDetailView({ projectId }: { projectId: string }) {
         name: config.name,
         objective: config.objective,
         provider: config.provider,
-        flujoId: config.flujoId,
         supervisorId: config.supervisorId || undefined,
         conversationIds: config.conversationIds,
         ...(config.reviewerIds?.length
@@ -299,7 +295,6 @@ export function ProjectDetailView({ projectId }: { projectId: string }) {
     );
   }
 
-  const flowState = sourceState("flujos", loadingFlows, flowError, reloadFlows);
   const chatState = sourceState(
     "conversaciones",
     loadingChats || chatRows === null,
@@ -389,7 +384,7 @@ export function ProjectDetailView({ projectId }: { projectId: string }) {
           : "Volver a Conversaciones";
     return (
       <div className={`${panel} lg:flex lg:flex-col`}>
-        {chatState || loadingFlows ? (
+        {chatState ? (
           <div className="space-y-3">
             <Button
               type="button"
@@ -399,31 +394,27 @@ export function ProjectDetailView({ projectId }: { projectId: string }) {
             >
               <ArrowLeft aria-hidden /> Volver
             </Button>
-            {chatState ?? flowState}
+            {chatState}
           </div>
         ) : (
-          <>
-            {flowState}
-            <AuditComposer
-              key={fromKanban?.id}
-              flujos={flujos}
-              conversations={
-                fromKanban
-                  ? [
-                      fromKanban,
-                      ...conversations.filter((c) => c.id !== fromKanban.id),
-                    ]
-                  : conversations
-              }
-              pending={createAuditMut.isPending}
-              initialSelectedIds={composing}
-              projectId={projectId}
-              projectName={heading}
-              backLabel={backLabel}
-              onCancel={cancelComposer}
-              onRun={createAudit}
-            />
-          </>
+          <AuditComposer
+            key={fromKanban?.id}
+            conversations={
+              fromKanban
+                ? [
+                    fromKanban,
+                    ...conversations.filter((c) => c.id !== fromKanban.id),
+                  ]
+                : conversations
+            }
+            pending={createAuditMut.isPending}
+            initialSelectedIds={composing}
+            projectId={projectId}
+            projectName={heading}
+            backLabel={backLabel}
+            onCancel={cancelComposer}
+            onRun={createAudit}
+          />
         )}
       </div>
     );
@@ -445,23 +436,15 @@ export function ProjectDetailView({ projectId }: { projectId: string }) {
         </TabsList>
       </div>
       <TabsContent value="resumen" className={panel}>
-        {flowState}
         {chatState}
         {auditState}
         <ResumenTab
           canEdit={canEdit}
           onNavigate={showTab}
-          flujos={flowState ? undefined : flujos}
           conversations={chatState ? undefined : conversations}
           audits={auditState ? undefined : audits}
           onOpenAudit={(id) => showTab("auditorias", id)}
         />
-      </TabsContent>
-
-      <TabsContent value="flujos" className={panel}>
-        {flowState ?? (
-          <FlujosTab canEdit={canEdit} flujos={flujos} projectId={projectId} />
-        )}
       </TabsContent>
 
       <TabsContent

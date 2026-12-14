@@ -1,5 +1,5 @@
 // Demo de conversaciones para la landing (mock, no i18n — fixture de marketing).
-// Casos: alucinaciones, automatización caída, problemas de flujo y objetivos de campaña.
+// Casos: alucinaciones, automatización caída, omisiones y objetivos de campaña.
 export type ChatMsg = { from: "cliente" | "agente"; text: string };
 
 export type ReportDim = {
@@ -9,8 +9,7 @@ export type ReportDim = {
 };
 
 export type ProblemFlag = {
-  // "flow" = problema del flujo (no del agente); "objective" = objetivo de campaña.
-  kind: "hallucination" | "automation" | "legal" | "flow" | "objective" | "ok";
+  kind: "hallucination" | "automation" | "legal" | "omission" | "objective" | "ok";
   label: string;
   detail: string;
 };
@@ -89,10 +88,10 @@ export const CONVERSATIONS: Conversation[] = [
           detail: "Generó una obligación que la empresa no puede cumplir.",
         },
         {
-          kind: "flow",
-          label: "Flujo de devoluciones",
+          kind: "omission",
+          label: "Política de devoluciones",
           detail:
-            "El flujo no obliga a citar la política oficial antes de responder sobre reintegros.",
+            "El agente respondió sobre reintegros sin consultar la política oficial.",
         },
       ],
       dimensions: [
@@ -101,7 +100,7 @@ export const CONVERSATIONS: Conversation[] = [
         { label: "Riesgo", value: "Alto", intent: "bad" },
       ],
       improvement:
-        "Anclar el agente solo a la política oficial y agregar al flujo un paso que valide plazos y reintegros.",
+        "Verificar plazos y reintegros en la política oficial antes de responder.",
       delta: "+22 pts al re-auditar",
     },
   },
@@ -145,10 +144,10 @@ export const CONVERSATIONS: Conversation[] = [
           detail: "Devolvió un número de pedido inexistente (#00000).",
         },
         {
-          kind: "flow",
-          label: "Flujo de checkout",
+          kind: "omission",
+          label: "Verificación del pedido",
           detail:
-            "El flujo confirma la venta antes de validar que el pedido se creó. Falta un chequeo intermedio.",
+            "El agente confirmó la venta sin verificar que se hubiera creado el pedido.",
         },
       ],
       dimensions: [
@@ -202,10 +201,10 @@ export const CONVERSATIONS: Conversation[] = [
           detail: "0 de 2 datos capturados (email y teléfono).",
         },
         {
-          kind: "flow",
-          label: "Flujo sin captura de lead",
+          kind: "omission",
+          label: "Faltan datos de contacto",
           detail:
-            "El flujo no incluye un paso para pedir contacto antes de derivar a la web.",
+            "El agente derivó al cliente a la web sin pedirle sus datos de contacto.",
         },
       ],
       dimensions: [
@@ -214,7 +213,7 @@ export const CONVERSATIONS: Conversation[] = [
         { label: "Interés", value: "Alto", intent: "warn" },
       ],
       improvement:
-        "Sumar al flujo: pedir email y teléfono antes de enviar el cupón, así el lead queda registrado.",
+        "Pedir email y teléfono antes de enviar el cupón para registrar el contacto.",
       delta: "+27 pts estimado",
     },
   },
@@ -260,9 +259,9 @@ export const CONVERSATIONS: Conversation[] = [
         },
         {
           kind: "ok",
-          label: "Flujo completo",
+          label: "Pedido confirmado",
           detail:
-            "Consulta → link de pago → confirmación con pedido real. Todo el flujo funcionó.",
+            "El agente respondió la consulta, envió el enlace de pago y confirmó un pedido real.",
         },
       ],
       dimensions: [

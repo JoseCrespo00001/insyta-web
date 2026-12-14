@@ -1,6 +1,43 @@
-import { CalendarDays, Headset, Shirt, Utensils } from "lucide-react";
+import {
+  CalendarCheck,
+  ShoppingBag,
+  CalendarDays,
+  Headset,
+  Shirt,
+  Utensils,
+} from "lucide-react";
 
 export const guides = [
+  {
+    title: "Reservas",
+    icon: CalendarCheck,
+    name: "Reservas pendientes",
+    objective: "agendar",
+    emphasis: ["resolucion", "politica", "upsell"],
+    source: "Agenda vigente, capacidad y condiciones de confirmación.",
+    question: "Resérvame una mesa para dos",
+    criterion:
+      "Tratá «Reservame» y «Resérvame» como el mismo pedido. Citá el turno del cliente y señalá el paso pendiente. Una pregunta de disponibilidad o un pedido condicional no bastan. Si la reserva ya se confirmó o el cliente la canceló, cerrá la oportunidad.",
+    example:
+      "Si el agente pregunta la hora, queda una reserva pendiente. Si confirma las 21 y la agenda solo permite las 20, revisá la promesa. Sin agenda, dejá el horario por verificar.",
+    json: '{"mesas": [{"hora": "20:00", "personas": 2}]}',
+    file: "agenda.json",
+  },
+  {
+    title: "Seguimiento comercial",
+    icon: ShoppingBag,
+    name: "Compras sin concretar",
+    objective: "leads",
+    emphasis: ["upsell", "resolucion", "tiempo"],
+    source: "Catálogo, medios de pago y reglas de seguimiento.",
+    question: "Quiero comprar el combo. ¿Cómo te pago?",
+    criterion:
+      "Buscá una decisión de compra del cliente y revisá si el agente facilitó el siguiente paso. Si el pedido quedó abierto, indicá qué faltó y proponé una acción de seguimiento. Descartá consultas de precio, desistimientos y pedidos ya pagados.",
+    example:
+      "Si el agente responde solo con el precio, queda pendiente indicar cómo pagar. Sin una política de cobro, no infieras qué medio corresponde.",
+    json: '{"medios_de_pago": ["tarjeta", "transferencia"]}',
+    file: "cobros.json",
+  },
   {
     title: "Gastronomía",
     icon: Utensils,
@@ -75,9 +112,9 @@ export type Guide = (typeof guides)[number];
 
 export function instructions(guide: Guide) {
   return [
-    `Pregunta de ejemplo para evaluar cuando corresponda: ${guide.question}`,
+    `Mensaje de ejemplo para evaluar cuando corresponda: ${guide.question}`,
     guide.criterion,
-    ...(guide.emphasis.includes("upsell")
+    ...(guide.objective === "ventas" && guide.emphasis.includes("upsell")
       ? [
           "Si el cliente expresa intención de comprar y queda un paso abierto, identificá su mensaje y qué falta confirmar. Separá una consulta de precio de una decisión de compra.",
         ]

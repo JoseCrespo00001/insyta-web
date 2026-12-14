@@ -9,8 +9,6 @@ const latest: Audit = {
   name: "Cambios",
   createdAt: "2026-12-01",
   status: "active",
-  flujoId: "",
-  flujoName: "",
   conversationCount: 4,
   evaluatedCount: 4,
   emphasis: [],
@@ -42,17 +40,15 @@ it("enlaza las métricas y abre la última auditoría sin mezclar los denominado
         { ...latest, id: "prev", name: "Otro", status: "archived" },
       ]}
       conversations={[]}
-      flujos={[]}
       onNavigate={onNav}
       onOpenAudit={open}
     />,
   );
-  for (const label of ["Ver conversaciones", "Ver auditorías", "Ver flujos"])
+  for (const label of ["Ver conversaciones", "Ver auditorías"])
     fireEvent.click(screen.getByRole("button", { name: label }));
   expect(onNav.mock.calls).toEqual([
     ["conversaciones"],
     ["auditorias"],
-    ["flujos"],
   ]);
   const region = within(
     screen.getByRole("region", { name: "Última auditoría" }),

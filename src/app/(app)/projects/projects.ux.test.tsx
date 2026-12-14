@@ -4,10 +4,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ProjectsView } from "./projects-view";
 import { ProjectDetailView } from "./[id]/project-detail-view";
 
-const { list, flows, chats, audits, audit, clients, profile, remove } =
+const { list, chats, audits, audit, clients, profile, remove } =
   vi.hoisted(() => ({
     list: vi.fn(),
-    flows: vi.fn(),
     chats: vi.fn(),
     audits: vi.fn(),
     audit: vi.fn(),
@@ -21,13 +20,9 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/queries", () => ({
   useProjects: list,
-  useFlows: flows,
   useConversations: chats,
   useAudits: audits,
   useAudit: audit,
-  useFlow: () => ({}),
-  useCreateFlow: () => ({}),
-  useDeleteFlow: () => ({}),
   useCreateAudit: () => ({}),
   useDeleteConversation: () => ({}),
   useCreateProject: () => ({}),
@@ -63,7 +58,6 @@ const run = {
 
 beforeEach(() => {
   list.mockReturnValue({ data: projects });
-  flows.mockReturnValue({ data: [] });
   chats.mockReturnValue({ data: { items: [] } });
   audits.mockReturnValue({ data: [run] });
   audit.mockReturnValue({ data: run });
@@ -101,39 +95,20 @@ it("identifica un proyecto homónimo al navegar y antes de eliminarlo", () => {
   expect(remove).not.toHaveBeenCalled();
 });
 
-it("solo presenta el vacío de flujos después de completar la consulta", () => {
-  const refetch = vi.fn();
-  flows.mockReturnValue({ isLoading: true });
-  const { rerender } = show("flujos");
-  expect(screen.getByRole("heading", { name: "Ventas · p1" })).toBeVisible();
-  expect(screen.getByRole("status")).toHaveTextContent("Cargando flujos");
-  expect(screen.queryByText("Sin flujos.")).toBeNull();
-  flows.mockReturnValue({ error: new Error(), refetch });
-  rerender(<ProjectDetailView projectId="p1" />);
-  expect(screen.queryByText("Sin flujos.")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
-  expect(refetch).toHaveBeenCalledOnce();
-  flows.mockReturnValue({ data: [] });
-  rerender(<ProjectDetailView projectId="p1" />);
-  expect(screen.getByText("Sin flujos.")).toBeVisible();
-});
-
 it("distingue fuentes pendientes de un resumen sin auditorías", () => {
   const refetch = vi.fn();
-  flows.mockReturnValue({ isLoading: true });
   chats.mockReturnValue({ isLoading: true });
   audits.mockReturnValue({ error: new Error(), refetch });
   show("resumen");
   const panel = within(screen.getByRole("tabpanel"));
   expect(panel.queryByText("0")).toBeNull();
-  expect(panel.getAllByText("—")).toHaveLength(3);
+  expect(panel.getAllByText("—")).toHaveLength(2);
   expect(panel.queryByText(/Iniciá una corrida/)).toBeNull();
   fireEvent.click(panel.getByRole("button", { name: "Reintentar" }));
   expect(refetch).toHaveBeenCalledOnce();
 });
 
-it("permite abrir el detalle de una auditoría fallida aun si no se cargan los flujos", () => {
-  flows.mockReturnValue({ error: new Error() });
+it("permite abrir el detalle de una auditoría fallida", () => {
   audits.mockReturnValue({ data: [{ ...run, status: "failed" }] });
   show("resumen");
   fireEvent.click(
@@ -144,11 +119,10 @@ it("permite abrir el detalle de una auditoría fallida aun si no se cargan los f
   expect(params.get("audit")).toBe("a1");
 });
 
-it("abre el reporte aunque fallen el nombre, los chats y los flujos del proyecto", () => {
+it("abre el reporte aunque fallen el nombre y los chats del proyecto", () => {
   const refetch = vi.fn();
   list.mockReturnValue({ error: new Error(), refetch });
   chats.mockReturnValue({ error: new Error() });
-  flows.mockReturnValue({ error: new Error() });
   show("auditorias&audit=a1");
   expect(screen.getByText("Lote de 2 conversaciones")).toBeVisible();
   expect(screen.queryByRole("alert")).toBeNull();

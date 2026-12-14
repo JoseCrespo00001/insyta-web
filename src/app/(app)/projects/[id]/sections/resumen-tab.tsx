@@ -4,7 +4,6 @@ import {
   ClipboardList,
   MessagesSquare,
   ShieldAlert,
-  Workflow,
 } from "lucide-react";
 
 import { MetricCard } from "@/components/shared/metric-card";
@@ -13,9 +12,9 @@ import { ScoreBadge } from "@/components/shared/score-badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { formatDateTime } from "@/lib/format";
-import type { Audit, Conversation, Flujo } from "@/lib/projects/types";
+import type { Audit, Conversation } from "@/lib/projects/types";
 
-type Section = "conversaciones" | "auditorias" | "flujos";
+type Section = "conversaciones" | "auditorias";
 
 function AuditResult({ audit }: { audit: Audit }) {
   if (audit.status === "failed")
@@ -105,7 +104,6 @@ function AuditCard({
           {audit.name}
         </h3>
         <p className="text-sm text-muted-foreground">
-          {audit.flujoName && `${audit.flujoName} · `}
           {audit.conversationCount}{" "}
           {audit.conversationCount === 1 ? "conversación" : "conversaciones"} ·{" "}
           {formatDateTime(audit.createdAt)}
@@ -164,14 +162,12 @@ function Outcomes({ audit }: { audit: Audit }) {
 }
 
 export function ResumenTab({
-  flujos,
   conversations,
   audits,
   onOpenAudit,
   onNavigate,
   canEdit,
 }: {
-  flujos?: Flujo[];
   conversations?: Conversation[];
   audits?: Audit[];
   onOpenAudit: (id: string) => void;
@@ -195,20 +191,14 @@ export function ResumenTab({
       value: audits?.length,
       icon: ClipboardList,
     },
-    {
-      section: "flujos",
-      label: "Flujos",
-      value: flujos?.length,
-      icon: Workflow,
-    },
   ] as const;
   return (
     <div className="space-y-4 [overflow-wrap:anywhere]">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+      <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
         {metrics.map((item) => (
           <div
             key={item.section}
-            className="relative first:col-span-2 sm:first:col-span-1 [&>div]:h-full"
+            className="relative [&>div]:h-full"
           >
             <MetricCard
               label={item.label}

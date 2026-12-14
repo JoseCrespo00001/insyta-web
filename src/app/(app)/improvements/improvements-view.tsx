@@ -6,11 +6,11 @@ import { useRef, useState } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
-  Bot,
+  Check,
   ChevronDown,
   FolderKanban,
   Search,
-  Workflow,
+  Sparkles,
   X,
 } from "lucide-react";
 
@@ -18,28 +18,113 @@ import { QueryError } from "@/components/shared/query-error";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { formatDate } from "@/lib/format";
-import { useAllFlows, useFlows, useProjects } from "@/lib/queries";
-import { flowHref, improvementsHref, projectLabel } from "./links";
+import { canEditProject } from "@/lib/projects/permissions";
+import {
+  type ImprovementDto,
+  useDashboard,
+  useMe,
+  useProjectImprovements,
+  useUpdateImprovement,
+} from "@/lib/queries";
+import { improvementsHref, projectLabel } from "./links";
 
 const normalize = (text: string) =>
   text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 
-function FlowList({
-  result,
+const statusLabels: Record<string, string> = {
+  pending: "Pendiente",
+  approved: "Aprobada",
+  applied: "Aplicada",
+  rejected: "Rechazada",
+  measured: "Medida",
+};
+
+function ImprovementCard({
+  improvement,
+  canEdit,
   project,
 }: {
-  result: ReturnType<typeof useFlows>;
+  improvement: ImprovementDto;
+  canEdit: boolean;
   project: string;
 }) {
+  const update = useUpdateImprovement(project);
+  const { id, title, detail, why, impact, conversations, status } = improvement;
+  return (
+    <Card className="flex flex-col gap-3 p-5 [overflow-wrap:anywhere]">
+      <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+        <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-3 py-1 text-secondary-foreground">
+          {status === "applied" && <Check aria-hidden className="size-4" />}
+          {statusLabels[status] ?? "Estado no disponible"}
+        </span>
+        {impact && <span>{impact}</span>}
+      </div>
+      <h2 className="text-xl font-bold tracking-tight">{title}</h2>
+      <p>{detail}</p>
+      {why && why !== detail && (
+        <p className="text-sm text-muted-foreground">{why}</p>
+      )}
+      {conversations.length > 0 && (
+        <details>
+          <summary className="cursor-pointer py-3 text-sm font-bold">
+            {conversations.length}{" "}
+            {conversations.length === 1
+              ? "conversación relacionada"
+              : "conversaciones relacionadas"}
+          </summary>
+          <ul className="max-h-52 overflow-y-auto text-sm">
+            {conversations.map((chat) => (
+              <li key={chat.id}>
+                <Link
+                  href={`/projects/${encodeURIComponent(project)}?tab=conversaciones&chat=${encodeURIComponent(chat.id)}`}
+                  prefetch={false}
+                  className="flex min-h-11 items-center justify-between gap-2 border-t py-2 font-semibold hover:underline"
+                >
+                  {chat.contactName || chat.externalId}
+                  <ArrowUpRight aria-hidden className="size-4 shrink-0" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {canEdit && (status === "pending" || status === "approved") && (
+        <div className="mt-auto space-y-2">
+          {update.isError && (
+            <p role="alert" className="text-sm text-critical-text">
+              No se pudo actualizar el estado. Volvé a intentarlo.
+            </p>
+          )}
+          <Button
+            size="pill"
+            disabled={update.isPending}
+            onClick={() => update.mutate({ id, status: "applied" })}
+          >
+            {update.isPending ? "Guardando…" : "Marcar como aplicada"}
+          </Button>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function ProjectImprovements({ project }: { project: string }) {
+  const canEdit = canEditProject(useMe().data?.role);
+  const {
+    data: improvements = [],
+    error,
+    isLoading,
+    refetch,
+  } = useProjectImprovements(project);
   const params = useSearchParams();
   const [query, setQuery] = useState(params.get("q") ?? "");
   const input = useRef<HTMLInputElement>(null);
-  const { data: flows = [], error, isLoading, refetch } = result;
   const term = normalize(query);
   const matches = term
-    ? flows.filter((flow) => normalize(flow.name).includes(term))
-    : flows;
+    ? improvements.filter(({ title, detail }) =>
+        normalize(title + " " + detail).includes(term),
+      )
+    : improvements;
   function search(value: string) {
     setQuery(value);
     window.history.replaceState(null, "", improvementsHref(project, value));
@@ -50,29 +135,20 @@ function FlowList({
   }
 
   if (error) return <QueryError error={error} retry={() => void refetch()} />;
-  if (isLoading) return <p role="status">Cargando flujos…</p>;
-  if (!flows.length)
+  if (isLoading) return <p role="status">Cargando mejoras…</p>;
+  if (!improvements.length)
     return (
       <Card className="flex flex-col items-center gap-3 px-5 py-12 text-center">
-        <Workflow aria-hidden className="size-8 text-brand-text" />
-        <h2 className="text-xl font-bold">
-          {project
-            ? "Este proyecto todavía no tiene flujos"
-            : "Todavía no hay flujos"}
-        </h2>
+        <Sparkles aria-hidden className="size-8 text-brand-text" />
+        <h2 className="text-xl font-bold">Todavía no hay mejoras</h2>
         <p className="text-sm text-muted-foreground">
-          Subí un flujo en Proyectos para revisar las mejoras de sus auditorías.
+          Las sugerencias de las auditorías del proyecto aparecerán acá.
         </p>
-        <Button asChild>
+        <Button asChild size="pill">
           <Link
-            href={
-              project
-                ? `/projects/${encodeURIComponent(project)}?tab=flujos`
-                : "/projects"
-            }
+            href={`/projects/${encodeURIComponent(project)}?tab=auditorias`}
           >
-            {project ? "Ir a Flujos" : "Ir a Proyectos"}{" "}
-            <ArrowRight aria-hidden />
+            Ver auditorías <ArrowRight aria-hidden />
           </Link>
         </Button>
       </Card>
@@ -89,8 +165,8 @@ function FlowList({
           <Input
             ref={input}
             type="text"
-            aria-label="Buscar flujo"
-            placeholder="Buscar flujo"
+            aria-label="Buscar mejora"
+            placeholder="Buscar mejora"
             className="h-11 rounded-full bg-card pl-10 pr-11"
             value={query}
             onChange={(event) => search(event.target.value)}
@@ -100,7 +176,7 @@ function FlowList({
               size="icon"
               variant="ghost"
               aria-label="Limpiar búsqueda"
-              className="absolute right-0 top-0"
+              className="absolute right-0 top-0 size-11"
               onClick={reset}
             >
               <X aria-hidden />
@@ -112,58 +188,26 @@ function FlowList({
           aria-atomic="true"
           className="text-sm font-semibold tabular-nums text-muted-foreground"
         >
-          {`${matches.length} ${matches.length === 1 ? "flujo" : "flujos"}`}
+          {`${matches.length} ${matches.length === 1 ? "mejora" : "mejoras"}`}
         </p>
       </div>
       {!matches.length ? (
         <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
-          <p>Sin flujos para esta búsqueda.</p>
+          <p>Sin mejoras para esta búsqueda.</p>
           <Button variant="outline" onClick={reset}>
-            Mostrar todos los flujos
+            Mostrar todas las mejoras
           </Button>
         </Card>
       ) : (
         <div className="min-h-0 overflow-y-auto p-1.5 -m-1.5">
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-            {matches.map((flow) => (
-              <Link
-                key={flow.id}
-                href={flowHref(flow.id, project, query)}
-                prefetch={false}
-                className="group min-w-0 rounded-card outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-              >
-                <Card className="flex h-full flex-col gap-4 p-5 shadow-none group-hover:border-ring motion-safe:transition-colors">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-secondary text-secondary-foreground">
-                      <Workflow aria-hidden className="size-5" />
-                    </span>
-                    <span className="truncate rounded-full bg-muted px-3 py-1 text-sm font-bold">
-                      v{flow.version}
-                    </span>
-                  </div>
-                  <div className="space-y-1">
-                    <h2 className="text-xl font-bold tracking-tight [overflow-wrap:anywhere]">
-                      {flow.name}
-                    </h2>
-                    <p className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
-                      <Bot aria-hidden className="size-4" />
-                      {flow.agentCount}{" "}
-                      {flow.agentCount === 1 ? "agente" : "agentes"}
-                      {flow.createdAt && (
-                        <time dateTime={flow.createdAt}>
-                          · {formatDate(flow.createdAt)}
-                        </time>
-                      )}
-                    </p>
-                  </div>
-                  <span className="mt-auto flex items-center justify-between gap-2 border-t pt-3 text-sm font-bold">
-                    Revisar mejoras
-                    <span className="grid size-9 place-items-center rounded-full bg-primary text-primary-foreground group-hover:bg-brand-ink group-hover:text-primary">
-                      <ArrowUpRight aria-hidden className="size-4" />
-                    </span>
-                  </span>
-                </Card>
-              </Link>
+          <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {matches.map((improvement) => (
+              <ImprovementCard
+                key={improvement.id}
+                improvement={improvement}
+                canEdit={canEdit}
+                project={project}
+              />
             ))}
           </div>
         </div>
@@ -172,26 +216,18 @@ function FlowList({
   );
 }
 
-// Mantener separados los hooks evita pedir todos los flujos al abrir un proyecto.
-function ProjectFlows({ project }: { project: string }) {
-  return <FlowList result={useFlows(project)} project={project} />;
-}
-function AllFlows() {
-  return <FlowList result={useAllFlows()} project="" />;
-}
-
 export function ImprovementsView() {
   const params = useSearchParams();
-  const { data: projects = [], isLoading, error, refetch } = useProjects();
+  const { data, isLoading, error, refetch } = useDashboard();
+  const projects = data?.projectSummaries ?? [];
   const ids = params.getAll("project");
   const selected =
     ids.length === 1 ? projects.find((p) => p.publicId === ids[0]) : undefined;
-  const scoped = ids.length > 0;
-  const unavailable = scoped && !selected;
+  const unavailable = ids.length > 0 && !selected;
   return (
     <section
       className="flex min-h-0 min-w-0 flex-1 flex-col gap-4"
-      aria-label="Mejoras de flujos"
+      aria-label="Mejoras de auditorías"
     >
       <header className="flex flex-wrap items-center gap-2">
         <h1 className="mr-auto text-3xl font-extrabold tracking-tight">
@@ -235,21 +271,23 @@ export function ImprovementsView() {
         {selected && (
           <Button variant="outline" asChild>
             <Link
-              href={`/projects/${encodeURIComponent(selected.publicId)}?tab=flujos`}
+              href={`/projects/${encodeURIComponent(selected.publicId)}?tab=auditorias`}
             >
-              Ver proyecto <ArrowUpRight aria-hidden />
+              Auditorías <ArrowUpRight aria-hidden />
             </Link>
           </Button>
         )}
       </header>
-      {error && <QueryError error={error} retry={() => void refetch()} />}
-      {!scoped ? (
-        <AllFlows />
-      ) : error ? null : isLoading ? (
-        <p role="status">Cargando proyecto…</p>
+      {error ? (
+        <QueryError error={error} retry={() => void refetch()} />
+      ) : isLoading ? (
+        <p role="status">Cargando proyectos…</p>
       ) : selected ? (
-        <ProjectFlows key={selected.publicId} project={selected.publicId} />
-      ) : (
+        <ProjectImprovements
+          key={selected.publicId}
+          project={selected.publicId}
+        />
+      ) : unavailable ? (
         <Card
           role="alert"
           className="flex flex-wrap items-center justify-between gap-3 p-5"
@@ -259,6 +297,48 @@ export function ImprovementsView() {
             <Link href="/improvements">Ver todos los proyectos</Link>
           </Button>
         </Card>
+      ) : !projects.length ? (
+        <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
+          <p>Creá un proyecto para empezar a auditar conversaciones.</p>
+          <Button asChild>
+            <Link href="/projects">Ir a Proyectos</Link>
+          </Button>
+        </Card>
+      ) : (
+        <div className="min-h-0 overflow-y-auto p-1.5 -m-1.5">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+            {projects.map((project) => (
+              <Link
+                key={project.publicId}
+                href={improvementsHref(project.publicId, params.get("q") ?? "")}
+                prefetch={false}
+                className="group min-w-0 rounded-card outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+              >
+                <Card className="flex h-full flex-col gap-3 p-5 shadow-none group-hover:border-ring motion-safe:transition-colors">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-muted-foreground">
+                    <Sparkles
+                      aria-hidden
+                      className="size-5 shrink-0 text-brand-text"
+                    />
+                    {project.suggestionsOpen}{" "}
+                    {project.suggestionsOpen === 1
+                      ? "sugerencia pendiente"
+                      : "sugerencias pendientes"}
+                  </div>
+                  <h2 className="text-xl font-bold tracking-tight [overflow-wrap:anywhere]">
+                    {projectLabel(project, projects)}
+                  </h2>
+                  <span className="mt-auto flex items-center justify-between gap-2 border-t pt-3 text-sm font-bold">
+                    Revisar mejoras
+                    <span className="grid size-9 place-items-center rounded-full bg-primary text-primary-foreground group-hover:bg-brand-ink group-hover:text-primary">
+                      <ArrowUpRight aria-hidden className="size-4" />
+                    </span>
+                  </span>
+                </Card>
+              </Link>
+            ))}
+          </div>
+        </div>
       )}
     </section>
   );

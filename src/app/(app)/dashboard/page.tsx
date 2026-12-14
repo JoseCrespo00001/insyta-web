@@ -25,52 +25,7 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { canEditProject } from "@/lib/projects/permissions";
-import { useDashboard, useMe } from "@/lib/queries";
-
-type ActivityKind = "audit" | "improvement" | "alert" | "upload";
-
-type DashboardData = {
-  overview: {
-    conversationsEvaluated: number;
-    scoredConversations?: number;
-    avgScore: number | null;
-    auditsRun: number;
-    improvementsApplied: number;
-    suggestionsOpen: number;
-    satisfaction: {
-      satisfecho?: number;
-      neutral?: number;
-      insatisfecho?: number;
-    };
-  };
-  quality?: {
-    hallucinations: number;
-    flaggedMessages: number;
-    conversationsWithIssues: number;
-    leads: number;
-    leadCriteria?: "intent";
-    unresolved: number;
-    issuesByType: Record<string, number>;
-    topics: Array<{ topic: string; count: number }>;
-  };
-  projectSummaries: Array<{
-    publicId: string;
-    name: string;
-    score: number | null;
-    conversations: number;
-    scoredConversations?: number;
-    flujos: number;
-    suggestionsOpen: number;
-    auditStatus: "idle" | "running";
-    lastAuditAt: string | null;
-  }>;
-  recentActivity: Array<{
-    id: string;
-    kind: ActivityKind;
-    text: string;
-    at: string;
-  }>;
-};
+import { type ActivityKind, type DashboardData, useDashboard, useMe } from "@/lib/queries";
 
 const ACTIVITY_ICON: Record<ActivityKind, typeof Bell> = {
   alert: Bell,
@@ -249,9 +204,6 @@ function ProjectSummaryCard({
             )}
           </>
         )}
-        {p.flujos > 0 && (
-          <p>{p.flujos} {p.flujos === 1 ? "flujo" : "flujos"}</p>
-        )}
       </div>
       {!running && p.lastAuditAt && (
         <p>
@@ -265,8 +217,7 @@ function ProjectSummaryCard({
 
 export default function DashboardPage() {
   const canEdit = canEditProject(useMe().data?.role);
-  const { data, isLoading, error, refetch } = useDashboard();
-  const d = data as DashboardData | undefined;
+  const { data: d, isLoading, error, refetch } = useDashboard();
   if (isLoading) {
     return (
       <div role="status" className="space-y-5">

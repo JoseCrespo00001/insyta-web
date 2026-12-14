@@ -72,8 +72,6 @@ vi.mock("@/lib/queries", () => ({
   useProjects: () => ({ data: [{ publicId: "p", name: "Prueba" }] }),
   useAudits: audits,
   useAudit: detail,
-  useFlow: () => ({}),
-  useFlows: () => ({}),
   useCreateAudit: () => ({ mutate: run }),
   useSupervisors: () => ({}),
   useLlmKeys: () => ({ data: [{ provider: "anthropic", configured: true }] }),
@@ -149,6 +147,13 @@ it.each([
     "true",
   );
   expect(screen.getByRole("tabpanel", { name: expected })).toBeVisible();
+});
+
+it("normaliza un enlace retirado y conserva el resto de la consulta", async () => {
+  await openProject("flujos&q=envios");
+  expect(location.search).toBe("?tab=conversaciones&q=envios");
+  expect(screen.getByRole("tabpanel", { name: "Conversaciones" })).toBeVisible();
+  expect(screen.getAllByRole("tab")).toHaveLength(4);
 });
 
 const button = (name: string | RegExp) => screen.getByRole("button", { name });

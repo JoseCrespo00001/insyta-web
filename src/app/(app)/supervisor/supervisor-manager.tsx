@@ -36,19 +36,19 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   useCreateSupervisor,
   useDeleteSupervisor,
-  useFlows,
   useProjects,
+  useMe,
   useSupervisors,
   useUpdateSupervisor,
   type Supervisor,
   type SupervisorInput,
 } from "@/lib/queries";
 import { EMPHASIS_OPTIONS, OBJECTIVES } from "@/lib/projects/emphasis";
+import { canEditProject } from "@/lib/projects/permissions";
 import { projectLabel } from "../improvements/links";
 
 type FormState = {
   name: string;
-  flujoId: string; // "" = sin flujo
   knowledgeBase: string;
   attachedData: Record<string, unknown>;
   defaultObjective: string; // "" = ninguno
@@ -58,7 +58,6 @@ type FormState = {
 
 const EMPTY_FORM: FormState = {
   name: "",
-  flujoId: "",
   knowledgeBase: "",
   attachedData: {},
   defaultObjective: "",
@@ -66,10 +65,19 @@ const EMPTY_FORM: FormState = {
   defaultFreeText: "",
 };
 
+function guideForm(guide: Guide): FormState {
+  return {
+    ...EMPTY_FORM,
+    name: guide.name,
+    defaultObjective: guide.objective,
+    defaultEmphasis: guide.emphasis,
+    defaultFreeText: instructions(guide),
+  };
+}
+
 function toInput(f: FormState): SupervisorInput {
   return {
     name: f.name.trim(),
-    flujoId: f.flujoId || null,
     knowledgeBase: f.knowledgeBase.trim() || null,
     attachedData: Object.keys(f.attachedData).length ? f.attachedData : null,
     defaultObjective: f.defaultObjective || null,
@@ -81,7 +89,6 @@ function toInput(f: FormState): SupervisorInput {
 function fromSupervisor(s: Supervisor): FormState {
   return {
     name: s.name,
-    flujoId: s.flujoId ?? "",
     knowledgeBase: s.knowledgeBase ?? "",
     attachedData: (s.attachedData as Record<string, unknown>) ?? {},
     defaultObjective: s.defaultObjective ?? "",
@@ -97,6 +104,7 @@ export function SupervisorManager({
   onReturn?: (savedId?: string) => void;
   initialProject?: string;
 }) {
+  const canEdit = canEditProject(useMe().data?.role);
   const projectsQuery = useProjects();
   const projects = projectsQuery.data ?? [];
   const [selectedId, setSelectedId] = React.useState(initialProject);
@@ -112,8 +120,6 @@ export function SupervisorManager({
   }, [projectId, selectedId]);
   const supervisorsQuery = useSupervisors(projectId);
   const supervisors = supervisorsQuery.data ?? [];
-  const flowsQuery = useFlows(projectId);
-  const flujos = flowsQuery.data;
   const [reading, setReading] = React.useState(false);
   const [fileError, setFileError] = React.useState("");
   const [savedProject, setSavedProject] = React.useState("");
@@ -134,7 +140,7 @@ export function SupervisorManager({
   const fileRef = React.useRef<HTMLInputElement>(null);
 
   function startDraft(supervisor?: Supervisor, guide?: Guide) {
-    if (draft) return;
+    if (draft || !canEdit) return;
     setFileError("");
     setSaveError(false);
     setDrafts((prev) => ({
@@ -143,13 +149,7 @@ export function SupervisorManager({
         form: supervisor
           ? fromSupervisor(supervisor)
           : guide
-            ? {
-                ...EMPTY_FORM,
-                name: guide.name,
-                defaultObjective: guide.objective,
-                defaultEmphasis: guide.emphasis,
-                defaultFreeText: instructions(guide),
-              }
+            ? guideForm(guide)
             : EMPTY_FORM,
         editingId: supervisor?.id ?? null,
       },
@@ -358,12 +358,16 @@ export function SupervisorManager({
                 ))}
               </select>
             </div>
-            <Button
-              onClick={() => startDraft()}
-              disabled={!project || !!draft || busy || !!supervisorsQuery.error}
-            >
-              <Plus aria-hidden /> Nuevo supervisor
-            </Button>
+            {canEdit && (
+              <Button
+                onClick={() => startDraft()}
+                disabled={
+                  !project || !!draft || busy || !!supervisorsQuery.error
+                }
+              >
+                <Plus aria-hidden /> Nuevo supervisor
+              </Button>
+            )}
           </div>
         )}
       </div>
@@ -392,7 +396,7 @@ export function SupervisorManager({
           error={supervisorsQuery.error}
           retry={() => void supervisorsQuery.refetch()}
         />
-      ) : draft ? (
+      ) : draft && canEdit ? (
         <Card key={projectId}>
           <CardContent className="space-y-5 p-4 sm:p-6">
             <div className="rounded-card bg-brand-ink p-5 text-white">
@@ -417,11 +421,27 @@ export function SupervisorManager({
                 </span>
               </div>
             </div>
+            {!editingId && form === EMPTY_FORM && (
+              <div className="space-y-2">
+                <h3 className="font-bold">Empezá con un auditor de ejemplo</h3>
+                <div className={controls}>
+                  {guides.map((guide) => (
+                    <Button
+                      key={guide.title}
+                      variant="outline"
+                      onClick={() => setForm(() => guideForm(guide))}
+                    >
+                      <guide.icon aria-hidden /> {guide.title}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            )}
             <fieldset
               disabled={busy}
               className="grid min-w-0 gap-4 md:grid-cols-2 [&_input]:rounded-2xl [&_textarea]:rounded-2xl [&_button[role=combobox]]:rounded-2xl"
             >
-              <div className="space-y-2">
+              <div className="space-y-2 md:col-span-2">
                 <Label htmlFor="supervisor-name">Nombre</Label>
                 <Input
                   id="supervisor-name"
@@ -434,36 +454,6 @@ export function SupervisorManager({
                   className="min-h-11"
                   placeholder="Ej. Posventa · Bot de Instagram"
                 />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="supervisor-flow">
-                  Flujo del proyecto (opcional)
-                </Label>
-                <Select
-                  value={form.flujoId || "none"}
-                  onValueChange={(v) =>
-                    setForm((f) => ({ ...f, flujoId: v === "none" ? "" : v }))
-                  }
-                >
-                  <SelectTrigger id="supervisor-flow">
-                    <SelectValue placeholder="Sin flujo" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">Sin flujo</SelectItem>
-                    {(flujos ?? []).map((fl) => (
-                      <SelectItem key={fl.id} value={fl.id}>
-                        {fl.name} · v{fl.version}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {flowsQuery.error && (
-                  <QueryError
-                    error={flowsQuery.error}
-                    retry={() => void flowsQuery.refetch()}
-                  />
-                )}
               </div>
 
               <div className="space-y-2">
@@ -586,9 +576,7 @@ export function SupervisorManager({
                   </Select>
                 </div>
                 <p className="rounded-2xl bg-muted/60 px-4 py-3 text-sm">
-                  {form.knowledgeBase.trim() ||
-                  attachedKeys.length ||
-                  form.flujoId
+                  {form.knowledgeBase.trim() || attachedKeys.length
                     ? "Elegí qué observar con más atención. Podés ajustar estos criterios en cada auditoría."
                     : "Podés revisar la experiencia del cliente. Para contrastar una promesa, agregá la política o el dato que la respalda."}
                 </p>
@@ -695,18 +683,19 @@ export function SupervisorManager({
                       <h2 className="min-w-0 flex-1 text-xl font-bold">
                         {s.name}
                       </h2>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => remove(s)}
-                        disabled={busy}
-                        aria-label={`Eliminar ${s.name}`}
-                      >
-                        <Trash2 aria-hidden />
-                      </Button>
+                      {canEdit && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => remove(s)}
+                          disabled={busy}
+                          aria-label={`Eliminar ${s.name}`}
+                        >
+                          <Trash2 aria-hidden />
+                        </Button>
+                      )}
                     </div>
                     <p className={help}>
-                      {s.flujoName || "Sin flujo"} ·{" "}
                       {OBJECTIVES.find((o) => o.key === s.defaultObjective)
                         ?.label || "Sin objetivo"}
                     </p>
@@ -736,15 +725,17 @@ export function SupervisorManager({
                         )
                         .join(" · ") || "Sin énfasis adicional"}
                     </p>
-                    <Button
-                      className="mt-auto self-start"
-                      variant="outline"
-                      onClick={() => startDraft(s)}
-                      disabled={busy}
-                      aria-label={`Editar ${s.name}`}
-                    >
-                      <Pencil aria-hidden /> Editar
-                    </Button>
+                    {canEdit && (
+                      <Button
+                        className="mt-auto self-start"
+                        variant="outline"
+                        onClick={() => startDraft(s)}
+                        disabled={busy}
+                        aria-label={`Editar ${s.name}`}
+                      >
+                        <Pencil aria-hidden /> Editar
+                      </Button>
+                    )}
                   </Card>
                 ))}
               </section>
@@ -759,8 +750,8 @@ export function SupervisorManager({
               <BookOpenCheck className="size-6 text-primary" aria-hidden />
               <h2 className="text-lg font-bold">Reglas del agente</h2>
               <p className="text-sm text-white/85">
-                Definí un supervisor por canal o política. Vinculá el flujo del
-                bot y el manual vigente.
+                Indicá qué puede prometer tu agente y adjuntá la política
+                vigente.
               </p>
             </Card>
             <Card className="space-y-2 border-transparent bg-secondary p-5 text-secondary-foreground">
@@ -782,15 +773,17 @@ export function SupervisorManager({
           </section>
           <section aria-labelledby="industry-guides" className="space-y-3">
             <h2 id="industry-guides" className="text-xl font-bold">
-              {supervisors.length
-                ? "Crear desde una guía"
-                : "Elegí una guía para empezar"}
+              {!canEdit
+                ? "Auditores de ejemplo"
+                : supervisors.length
+                  ? "Crear desde una guía"
+                  : "Elegí una guía para empezar"}
             </h2>
             <p className={help}>
-              Cada guía propone preguntas y criterios editables. Los ejemplos
-              son ficticios y quedan fuera de tus fuentes.
+              Usá un auditor de ejemplo como borrador editable. Agregá las
+              fuentes reales de tu negocio antes de auditar.
             </p>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {guides.map((guide) => (
                 <Card key={guide.title} className="flex flex-col gap-3 p-5">
                   <div className={controls}>
@@ -799,7 +792,10 @@ export function SupervisorManager({
                     </span>
                     <h3 className="text-lg font-bold">{guide.title}</h3>
                   </div>
-                  <p className="font-semibold">{guide.question}</p>
+                  <p className="font-semibold">{guide.name}</p>
+                  <blockquote className="rounded-2xl bg-muted p-3 text-sm">
+                    «{guide.question}»
+                  </blockquote>
                   <p className={help}>{guide.source}</p>
                   <details className="mb-1 text-sm">
                     <summary className="cursor-pointer py-3 font-semibold">
@@ -808,21 +804,25 @@ export function SupervisorManager({
                     <div className="space-y-2">
                       <p>{guide.criterion}</p>
                       <div className="rounded-xl bg-muted p-3">
-                        <p className="font-bold">{guide.file}</p>
+                        <p className="font-bold">
+                          {guide.file} · Ejemplo ficticio
+                        </p>
                         <code className="text-xs">{guide.json}</code>
                       </div>
                       <p>{guide.example}</p>
                     </div>
                   </details>
-                  <Button
-                    variant="outline"
-                    className="mt-auto self-start"
-                    disabled={busy}
-                    onClick={() => startDraft(undefined, guide)}
-                    aria-label={`Usar guía de ${guide.title}`}
-                  >
-                    Usar guía <ArrowRight aria-hidden />
-                  </Button>
+                  {canEdit && (
+                    <Button
+                      variant="outline"
+                      className="mt-auto self-start"
+                      disabled={busy}
+                      onClick={() => startDraft(undefined, guide)}
+                      aria-label={`Usar guía de ${guide.title}`}
+                    >
+                      Usar guía <ArrowRight aria-hidden />
+                    </Button>
+                  )}
                 </Card>
               ))}
             </div>

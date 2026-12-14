@@ -1,8 +1,8 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
-import { ApiError } from "@/lib/api";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { api, ApiError } from "@/lib/api";
 import Dashboard from "../dashboard/page";
-import { FlowDetailView } from "../flows/[id]/flow-detail-view";
 import { ImprovementsView } from "./improvements-view";
 
 const projects = ["p1", "p2"].map((publicId) => ({
@@ -10,35 +10,30 @@ const projects = ["p1", "p2"].map((publicId) => ({
   name: "Ventas",
   score: null,
   conversations: 2,
-  flujos: 1,
   suggestionsOpen: 1,
   auditStatus: "idle",
   lastAuditAt: null,
 }));
-const flows = ["Ingreso", "Devolución"].map((name, i) => ({
-  id: "f" + (i + 1),
-  name,
-  version: "1",
-  agentCount: 1,
-  createdAt: "2026-01-02",
-  json: "{}",
-  sizeBytes: 2,
+const improvements = ["Ingreso", "Devolución"].map((title, i) => ({
+  id: "i" + (i + 1),
+  title,
+  detail: "Citar los plazos de la política vigente.",
+  why: "Se omitió el plazo.",
+  impact: "Menos reclamos",
+  status: i ? "applied" : "pending",
+  conversations: [{ id: "chat" + i, contactName: "Cliente " + i }],
 }));
-const { globalList, byProject, proposals, detail } = vi.hoisted(() => ({
-  globalList: vi.fn(),
+const { byProject, update, me } = vi.hoisted(() => ({
   byProject: vi.fn(),
-  proposals: vi.fn(),
-  detail: vi.fn(),
+  update: vi.fn(),
+  me: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({}),
   useSearchParams: () => new URLSearchParams(location.search),
 }));
-vi.mock("../projects/[id]/sections/flujo-graph", () => ({
-  FlujoGraph: () => null,
-}));
 vi.mock("@/lib/queries", () => ({
-  useMe: () => ({ data: { role: "owner" } }),
+  useMe: me,
   useDashboard: () => ({
     data: {
       overview: {
@@ -53,17 +48,15 @@ vi.mock("@/lib/queries", () => ({
       recentActivity: [],
     },
   }),
-  useProjects: () => ({ data: projects }),
-  useAllFlows: globalList,
-  useFlows: byProject,
-  useFlow: detail,
-  useFlowImprovements: proposals,
-  useUpdateFlow: () => ({}),
-  useDeleteFlow: () => ({}),
-  useAuditFlow: () => ({}),
-  useUpdateImprovement: () => ({}),
+  useProjectImprovements: byProject,
+  useUpdateImprovement: update,
 }));
+beforeEach(() => {
+  me.mockReturnValue({ data: { role: "owner" } });
+  update.mockReturnValue({ mutate: vi.fn() });
+});
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.resetAllMocks();
   window.history.replaceState(null, "", "/");
 });
@@ -72,63 +65,98 @@ function follow(name: string | RegExp) {
   navigate(screen.getByRole("link", { name }).getAttribute("href")!);
 }
 
-it("recupera proyecto y búsqueda al volver del flujo recargado, incluso con nombres iguales", () => {
+it("abre las sugerencias del proyecto correcto desde Dashboard con nombres iguales", () => {
   const dash = render(<Dashboard />);
   expect(
     screen.getByRole("link", { name: "2 sugerencias pendientes" }),
   ).toHaveAttribute("href", "/improvements");
-  expect(
-    screen.getByRole("link", { name: /1 sugerencia de Ventas · p1/ }),
-  ).toHaveAttribute("href", "/improvements?project=p1");
   follow(/1 sugerencia de Ventas · p2/);
   dash.unmount();
-  byProject.mockImplementation((id) => ({
-    data: [flows[id === "p1" ? 0 : 1]],
-  }));
-  const list = render(<ImprovementsView />);
-  expect(screen.getByRole("combobox")).toHaveDisplayValue("Ventas · p2");
-  expect(screen.queryByText("Ingreso")).toBeNull();
-  fireEvent.change(screen.getByLabelText("Buscar flujo"), {
-    target: { value: "devolucion" },
-  });
-  follow(/Revisar mejoras/);
-  expect(location.pathname).toBe("/flows/f2");
-  list.unmount();
-  detail.mockReturnValue({ data: flows[1] });
-  proposals.mockReturnValue({ data: [] });
-  const flow = render(<FlowDetailView flowId="f2" />);
-  expect(proposals).toHaveBeenCalledWith("f2");
-  flow.unmount();
-  const reload = render(<FlowDetailView flowId="f2" />);
-  follow("Volver a Mejoras");
-  expect(location.search).toBe("?project=p2&q=devolucion");
-  reload.unmount();
+  byProject.mockReturnValue({ data: improvements });
   render(<ImprovementsView />);
-  expect(screen.getByLabelText("Buscar flujo")).toHaveValue("devolucion");
-  expect(screen.getByText("Devolución")).toBeVisible();
-  expect(byProject).toHaveBeenLastCalledWith("p2");
-  expect(globalList).not.toHaveBeenCalled();
+  expect(screen.getByRole("combobox")).toHaveDisplayValue("Ventas · p2");
+  expect(byProject).toHaveBeenCalledWith("p2");
+  expect(screen.getAllByText("Se omitió el plazo.")[0]).toBeVisible();
+  expect(screen.getByRole("link", { name: "Auditorías" })).toHaveAttribute(
+    "href",
+    "/projects/p2?tab=auditorias",
+  );
+  fireEvent.click(screen.getAllByText("1 conversación relacionada")[0]);
+  expect(screen.getByRole("link", { name: "Cliente 0" })).toHaveAttribute(
+    "href",
+    "/projects/p2?tab=conversaciones&chat=chat0",
+  );
 });
 
-it("parte de la vista global y conserva una ruta de regreso interna al faltar el flujo", () => {
+it("muestra las pendientes por proyecto y consulta las mejoras solo al abrir uno", () => {
   navigate("/improvements");
-  globalList.mockReturnValue({ data: flows });
   const view = render(<ImprovementsView />);
   expect(screen.getAllByRole("link", { name: /Revisar mejoras/ })).toHaveLength(
     2,
   );
   expect(byProject).not.toHaveBeenCalled();
-  follow(/Ingreso/);
+  follow(/Ventas · p1/);
   view.unmount();
-  detail.mockReturnValue({ error: new ApiError(404, "") });
-  proposals.mockReturnValue({});
-  render(<FlowDetailView flowId="f1" />);
-  expect(screen.getByRole("alert")).toHaveTextContent(
-    "No encontramos este flujo",
-  );
+  byProject.mockReturnValue({ data: [improvements[1]] });
+  render(<ImprovementsView />);
+  expect(byProject).toHaveBeenCalledWith("p1");
+  expect(screen.getByText("Aplicada")).toBeVisible();
   expect(
-    screen.getByRole("link", { name: "Volver a Mejoras" }),
-  ).toHaveAttribute("href", "/improvements");
+    screen.queryByRole("button", { name: "Marcar como aplicada" }),
+  ).toBeNull();
+});
+
+it("permite marcar como aplicada solo con permiso y reintentar si falla el guardado", () => {
+  navigate("/improvements?project=p1");
+  byProject.mockReturnValue({ data: improvements });
+  me.mockReturnValue({ data: { role: "viewer" } });
+  const { rerender } = render(<ImprovementsView />);
+  const button = () =>
+    screen.queryByRole("button", { name: "Marcar como aplicada" });
+  expect(button()).toBeNull();
+  me.mockReturnValue({ data: { role: "editor" } });
+  const mutate = vi.fn();
+  update.mockReturnValue({ mutate });
+  rerender(<ImprovementsView />);
+  fireEvent.click(button()!);
+  expect(mutate).toHaveBeenCalledWith({ id: "i1", status: "applied" });
+  update.mockReturnValue({ mutate, isPending: true });
+  rerender(<ImprovementsView />);
+  expect(screen.getByRole("button", { name: "Guardando…" })).toBeDisabled();
+  update.mockReturnValue({ mutate, isError: true });
+  rerender(<ImprovementsView />);
+  expect(screen.getByRole("alert")).toHaveTextContent("No se pudo actualizar");
+  fireEvent.click(button()!);
+  expect(mutate).toHaveBeenCalledTimes(2);
+});
+
+it("consulta por proyecto y actualiza solo esa mejora al guardar su estado", async () => {
+  const hooks = await import("@/lib/queries/improvements");
+  byProject.mockImplementation(hooks.useProjectImprovements);
+  update.mockImplementation(hooks.useUpdateImprovement);
+  const read = vi.spyOn(api, "get").mockResolvedValue(improvements);
+  const write = vi
+    .spyOn(api, "patch")
+    .mockResolvedValue({ id: "i1", status: "applied" });
+  const client = new QueryClient();
+  client.setQueryData(["improvements", "p1"], improvements);
+  client.setQueryData(["dashboard"], {});
+  navigate("/improvements?project=p2");
+  render(
+    <QueryClientProvider client={client}>
+      <ImprovementsView />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Marcar como aplicada" }),
+  );
+  expect(read).toHaveBeenCalledWith("/api/v1/projects/p2/improvements");
+  await waitFor(() => expect(screen.getAllByText("Aplicada")).toHaveLength(2));
+  expect(write).toHaveBeenCalledWith("/api/v1/improvements/i1", {
+    status: "applied",
+  });
+  expect(client.getQueryData(["improvements", "p1"])).toEqual(improvements);
+  expect(client.getQueryState(["dashboard"])?.isInvalidated).toBe(true);
 });
 
 it("distingue carga, fallo, vacío y búsqueda sin resultados y conserva el foco al limpiar", () => {
@@ -136,7 +164,7 @@ it("distingue carga, fallo, vacío y búsqueda sin resultados y conserva el foco
   const retry = vi.fn();
   byProject.mockReturnValueOnce({ isLoading: true });
   const { rerender } = render(<ImprovementsView />);
-  expect(screen.getByRole("status")).toHaveTextContent("Cargando flujos");
+  expect(screen.getByRole("status")).toHaveTextContent("Cargando mejoras");
   byProject.mockReturnValueOnce({
     error: new ApiError(503, ""),
     refetch: retry,
@@ -146,30 +174,30 @@ it("distingue carga, fallo, vacío y búsqueda sin resultados y conserva el foco
   expect(retry).toHaveBeenCalledOnce();
   byProject.mockReturnValueOnce({ data: [] });
   rerender(<ImprovementsView />);
-  expect(screen.getByRole("link", { name: "Ir a Flujos" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "Ver auditorías" })).toHaveAttribute(
     "href",
-    "/projects/p1?tab=flujos",
+    "/projects/p1?tab=auditorias",
   );
-  byProject.mockReturnValue({ data: [flows[0]] });
+  byProject.mockReturnValue({ data: [improvements[0]] });
   rerender(<ImprovementsView />);
-  fireEvent.change(screen.getByLabelText("Buscar flujo"), {
+  fireEvent.change(screen.getByLabelText("Buscar mejora"), {
     target: { value: "nada" },
   });
   fireEvent.click(
-    screen.getByRole("button", { name: "Mostrar todos los flujos" }),
+    screen.getByRole("button", { name: "Mostrar todas las mejoras" }),
   );
-  expect(screen.getByLabelText("Buscar flujo")).toHaveFocus();
+  expect(screen.getByLabelText("Buscar mejora")).toHaveFocus();
   expect(screen.getByText("Ingreso")).toBeVisible();
   expect(location.search).toBe("?project=p1");
   fireEvent.change(screen.getByRole("combobox"), { target: { value: "p2" } });
   expect(location.search).toBe("?project=p2");
 });
 
-it("actualiza la única región de estado cuando cambia el número de flujos visibles", () => {
+it("actualiza la única región de estado cuando cambia el número de mejoras visibles", () => {
   navigate("/improvements?project=p2");
-  byProject.mockReturnValue({ data: flows });
+  byProject.mockReturnValue({ data: improvements });
   const { container, rerender } = render(<ImprovementsView />);
-  const input = screen.getByRole("textbox", { name: "Buscar flujo" });
+  const input = screen.getByRole("textbox", { name: "Buscar mejora" });
   const status = screen.getByRole("status");
   expect(status).toHaveAttribute("aria-atomic", "true");
   const observer = new MutationObserver(() => {});
@@ -189,41 +217,41 @@ it("actualiza la única región de estado cuando cambia el número de flujos vis
       ),
     ).toEqual([status]);
     expect(status.textContent).toBe(text);
-    const links = screen.queryAllByRole("link", { name: /Revisar mejoras/ });
-    expect(links).toHaveLength(names.length);
+    const titles = screen.queryAllByRole("heading", { level: 2 });
+    expect(titles).toHaveLength(names.length);
     for (const name of names) {
       expect(
-        screen.getByRole("link", { name: new RegExp(name) }),
+        screen.getByRole("heading", { name: new RegExp(name) }),
       ).toBeVisible();
     }
   }
 
   try {
-    expectResults("2 flujos", ["Ingreso", "Devolución"]);
+    expectResults("2 mejoras", ["Ingreso", "Devolución"]);
     fireEvent.change(input, { target: { value: "devolucion" } });
-    expectResults("1 flujo", ["Devolución"]);
+    expectResults("1 mejora", ["Devolución"]);
     expect(observer.takeRecords()).toHaveLength(1);
 
     fireEvent.change(input, { target: { value: " DEVOLUCIÓN " } });
-    expectResults("1 flujo", ["Devolución"]);
+    expectResults("1 mejora", ["Devolución"]);
     expect(observer.takeRecords()).toHaveLength(0);
     rerender(<ImprovementsView />);
-    expectResults("1 flujo", ["Devolución"]);
+    expectResults("1 mejora", ["Devolución"]);
     expect(observer.takeRecords()).toHaveLength(0);
 
     fireEvent.change(input, { target: { value: "ingreso" } });
-    expectResults("1 flujo", ["Ingreso"]);
+    expectResults("1 mejora", ["Ingreso"]);
     expect(observer.takeRecords()).toHaveLength(0);
     expect(new URLSearchParams(location.search).get("project")).toBe("p2");
     expect(new URLSearchParams(location.search).get("q")).toBe("ingreso");
 
     fireEvent.change(input, { target: { value: "nada" } });
-    expectResults("0 flujos", []);
-    expect(screen.getByText("Sin flujos para esta búsqueda.")).toBeVisible();
+    expectResults("0 mejoras", []);
+    expect(screen.getByText("Sin mejoras para esta búsqueda.")).toBeVisible();
     expect(observer.takeRecords()).toHaveLength(1);
 
     fireEvent.click(screen.getByRole("button", { name: "Limpiar búsqueda" }));
-    expectResults("2 flujos", ["Ingreso", "Devolución"]);
+    expectResults("2 mejoras", ["Ingreso", "Devolución"]);
     expect(observer.takeRecords()).toHaveLength(1);
     expect(input).toHaveValue("");
     expect(input).toHaveFocus();
@@ -242,22 +270,21 @@ it.each(["project=ajeno", "project=p1&project=p2"])(
     navigate("/improvements?" + query);
     render(<ImprovementsView />);
     expect(screen.getByRole("alert")).toHaveTextContent("no está disponible");
-    expect(globalList).not.toHaveBeenCalled();
     expect(byProject).not.toHaveBeenCalled();
   },
 );
 
-it("mantiene la búsqueda al cambiar de proyecto y actualiza el enlace del flujo", () => {
+it("mantiene la búsqueda al cambiar de proyecto y actualiza el enlace de auditorías", () => {
   navigate("/improvements?project=p1&q=ingreso");
-  byProject.mockReturnValue({ data: flows });
+  byProject.mockReturnValue({ data: improvements });
   const { rerender } = render(<ImprovementsView />);
   fireEvent.change(screen.getByRole("combobox"), { target: { value: "p2" } });
   rerender(<ImprovementsView />);
   expect(location.search).toBe("?project=p2&q=ingreso");
-  expect(screen.getByLabelText("Buscar flujo")).toHaveValue("ingreso");
-  expect(screen.getByRole("status")).toHaveTextContent("1 flujo");
-  expect(screen.getByRole("link", { name: /Revisar mejoras/ })).toHaveAttribute(
+  expect(screen.getByLabelText("Buscar mejora")).toHaveValue("ingreso");
+  expect(screen.getByRole("status")).toHaveTextContent("1 mejora");
+  expect(screen.getByRole("link", { name: "Auditorías" })).toHaveAttribute(
     "href",
-    "/flows/f1?project=p2&q=ingreso&from=improvements",
+    "/projects/p2?tab=auditorias",
   );
 });

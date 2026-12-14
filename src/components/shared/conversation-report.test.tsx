@@ -57,8 +57,6 @@ function sample() {
     conversationCount: 1,
     evaluatedCount: 1,
     createdAt: "2026-01-01",
-    flujoId: "",
-    flujoName: "Proceso",
     emphasis: [],
     freeText: "",
     errorMessage: null,

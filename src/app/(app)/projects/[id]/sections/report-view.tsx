@@ -424,7 +424,6 @@ const signalGroups = [
 export function ReportView({
   report,
   onSelectConversation,
-  flowJson,
   auditId,
 }: {
   report: Report;
@@ -432,8 +431,6 @@ export function ReportView({
     conversation: Conversation,
     messageId?: string,
   ) => void;
-  // JSON del flujo auditado: habilita "Copiar flujo completo (con el nodo)".
-  flowJson?: string | null;
   // id de la auditoría: habilita el export CSV del servidor por segmento.
   auditId?: string;
 }) {
@@ -850,12 +847,7 @@ export function ReportView({
                     <strong>Cómo verificar</strong> · {s.como_verificar}
                   </p>
                 )}
-                <SuggestionExtras
-                  nodeJson={s.node_json}
-                  prompt={s.prompt}
-                  parchePrompt={s.parche_prompt}
-                  flowJson={flowJson}
-                />
+                <SuggestionExtras parchePrompt={s.parche_prompt} />
               </Card>
             ))}
           </div>

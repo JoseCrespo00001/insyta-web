@@ -410,7 +410,7 @@ export const improvements: Improvement[] = [
     patternDetected: "Devolución express en loop",
     conversationsAffected: 38,
     severity: "medium",
-    suggestion: "Sub-flujo de devoluciones con pasos claros.",
+    suggestion: "Explicar los pasos de la devolución.",
     promptBefore: "—",
     promptAfter: "Motivo → reembolso o cambio → confirmación.",
     status: "pending",

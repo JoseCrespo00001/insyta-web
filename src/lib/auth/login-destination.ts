@@ -1,7 +1,7 @@
 // Solo páginas existentes del área autenticada. Los IDs públicos son segmentos
 // simples, sin escapes, separadores de ruta ni navegación relativa.
 const protectedPath =
-  /^\/(?:dashboard|conversations|improvements|perfil|supervisor|projects(?:\/[\w-]+)?|flows\/[\w-]+)\/?$/;
+  /^\/(?:dashboard|conversations|improvements|perfil|supervisor|projects(?:\/[\w-]+)?)\/?$/;
 
 export function loginDestination(next: string | null): string {
   if (next === "/invitacion") return next;

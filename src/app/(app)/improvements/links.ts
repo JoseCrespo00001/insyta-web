@@ -10,12 +10,6 @@ export function improvementsHref(project = "", query = "") {
   return params ? `/improvements?${params}` : "/improvements";
 }
 
-export function flowHref(flowId: string, project: string, query: string) {
-  const params = filters(project, query);
-  params.set("from", "improvements");
-  return `/flows/${encodeURIComponent(flowId)}?${params}`;
-}
-
 // Un nombre repetido se distingue por la misma referencia en Dashboard y Mejoras.
 export function projectLabel(
   project: { name: string; publicId: string },

@@ -45,18 +45,16 @@ import {
 } from "@/lib/queries/reviews";
 import { EMPHASIS_OPTIONS, OBJECTIVES } from "@/lib/projects/emphasis";
 import { useLlmKeys, useSupervisors } from "@/lib/queries";
-import type { Conversation, Flujo } from "@/lib/projects/types";
+import type { Conversation } from "@/lib/projects/types";
 import { cn } from "@/lib/utils";
 
 type Criteria = {
   objective: string;
-  flujoId: string;
   emphasis: string[];
   freeText: string;
 };
 
 export function AuditComposer({
-  flujos,
   conversations,
   pending = false,
   initialSelectedIds,
@@ -66,7 +64,6 @@ export function AuditComposer({
   onCancel,
   onRun,
 }: {
-  flujos: Flujo[];
   conversations: Conversation[];
   pending?: boolean;
   initialSelectedIds: string[];
@@ -78,7 +75,6 @@ export function AuditComposer({
     name: string;
     objective: string;
     provider: string;
-    flujoId: string;
     supervisorId: string;
     conversationIds: string[];
     reviewerIds?: string[];
@@ -113,18 +109,15 @@ export function AuditComposer({
   const staleSupervisor =
     !!supervisorId && (supervisorQuery.isError || !supervisor);
   const defaults: Criteria = {
-    flujoId: supervisor?.flujoId ?? "",
     objective: supervisor?.defaultObjective ?? "",
     emphasis: supervisor?.defaultEmphasis ?? [],
     freeText: supervisor?.defaultFreeText ?? "",
   };
-  const { flujoId, objective, emphasis, freeText } = {
+  const { objective, emphasis, freeText } = {
     ...defaults,
     ...changes,
   };
-  const selectedFlow = flujos.find((flow) => flow.id === flujoId);
   const edited =
-    flujoId !== defaults.flujoId ||
     objective !== defaults.objective ||
     freeText !== defaults.freeText ||
     emphasis.length !== defaults.emphasis.length ||
@@ -248,7 +241,6 @@ export function AuditComposer({
                 name,
                 objective,
                 provider,
-                flujoId,
                 supervisorId,
                 conversationIds: selectedIds,
                 ...(reviewerIds.length ? { reviewerIds } : {}),
@@ -464,7 +456,7 @@ export function AuditComposer({
                     {nextSupervisor
                       ? `Al elegir ${supervisors?.find((s) => s.id === nextSupervisor)?.name ?? "otro supervisor"}`
                       : "Al quitar el supervisor"}{" "}
-                    se reemplazarán tus cambios de propósito, criterios, flujo e
+                    se reemplazarán tus cambios de propósito, criterios e
                     instrucciones. Se conservan los chats y el equipo.
                   </p>
                   <div className="flex flex-wrap gap-2">
@@ -608,18 +600,10 @@ export function AuditComposer({
                 <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl px-1 text-sm font-bold">
                   <SlidersHorizontal aria-hidden className="size-4 shrink-0" />
                   <span className="min-w-0">
-                    Nombre, flujo e instrucciones
-                    {(flujoId || instructions) && (
+                    Nombre e instrucciones
+                    {instructions && (
                       <span className="block truncate font-medium text-muted-foreground">
-                        {[
-                          flujoId &&
-                            (selectedFlow?.name ??
-                              supervisor?.flujoName ??
-                              "Flujo seleccionado"),
-                          instructions && "Con instrucciones",
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
+                        Con instrucciones
                       </span>
                     )}
                   </span>
@@ -640,36 +624,6 @@ export function AuditComposer({
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                   />
-                  <Label htmlFor="audit-flow">Flujo a auditar</Label>
-                  <Select
-                    value={flujoId || "none"}
-                    onValueChange={(id) =>
-                      setChanges({
-                        ...changes,
-                        flujoId: id === "none" ? "" : id,
-                      })
-                    }
-                  >
-                    <SelectTrigger id="audit-flow" className="h-11 rounded-2xl">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {!defaults.flujoId && (
-                        <SelectItem value="none">Sin flujo</SelectItem>
-                      )}
-                      {defaults.flujoId &&
-                        !flujos.some((f) => f.id === defaults.flujoId) && (
-                          <SelectItem value={defaults.flujoId}>
-                            {supervisor?.flujoName ?? "Flujo del supervisor"}
-                          </SelectItem>
-                        )}
-                      {flujos.map((f) => (
-                        <SelectItem key={f.id} value={f.id}>
-                          {f.name} · v{f.version}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
                   <Label htmlFor="audit-details">
                     Instrucciones adicionales
                   </Label>

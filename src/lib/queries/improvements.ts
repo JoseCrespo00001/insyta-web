@@ -12,27 +12,24 @@ export type ImprovementDto = {
   impact: string;
   why: string;
   status: string;
-  nodeJson?: string | null;
-  prompt?: string | null;
   conversations: Array<{
     id: string;
     externalId: string;
     contactName: string | null;
-    preview: string | null;
     score: number | null;
   }>;
 };
 
-export function useFlowImprovements(flowId: string | null) {
+export function useProjectImprovements(projectId: string) {
   return useQuery({
-    queryKey: ["improvements", flowId],
+    queryKey: ["improvements", projectId],
     queryFn: () =>
-      api.get<ImprovementDto[]>(`/api/v1/flows/${flowId}/improvements`),
-    enabled: !!flowId,
+      api.get<ImprovementDto[]>(`/api/v1/projects/${projectId}/improvements`),
+    enabled: !!projectId,
   });
 }
 
-export function useUpdateImprovement() {
+export function useUpdateImprovement(projectId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: { id: string; status: string }) =>
@@ -40,6 +37,11 @@ export function useUpdateImprovement() {
         `/api/v1/improvements/${input.id}`,
         { status: input.status },
       ),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["improvements"] }),
+    onSuccess: ({ id, status }) => {
+      qc.setQueryData<ImprovementDto[]>(["improvements", projectId], (items) =>
+        items?.map((item) => (item.id === id ? { ...item, status } : item)),
+      );
+      void qc.invalidateQueries({ queryKey: ["dashboard"] });
+    },
   });
 }

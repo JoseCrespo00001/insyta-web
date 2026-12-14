@@ -11,7 +11,7 @@ const { detail } = vi.hoisted(() => ({ detail: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams("audit=a1"),
 }));
-vi.mock("@/lib/queries", () => ({ useAudit: detail, useFlow: () => ({}) }));
+vi.mock("@/lib/queries", () => ({ useAudit: detail }));
 vi.mock("@/components/shared/conversation-workspace", () => ({
   ConversationWorkspace: ({
     initialMessageId,
@@ -92,6 +92,25 @@ function report(conversations: Conversation[]): Report {
     suggestions: [],
   };
 }
+
+it("conserva la evidencia, las instrucciones y el parche de una sugerencia", () => {
+  const auditReport = report([chat("Uno", false)]);
+  auditReport.suggestions = [
+    {
+      title: "Verificar plazos",
+      detail: "La respuesta omitió el plazo.",
+      impact: "1 mensaje afectado",
+      evidencia: "No se indicó la fecha de entrega.",
+      como_verificar: "Revisar la fecha en el próximo chat.",
+      parche_prompt: "Consultá los plazos vigentes antes de responder.",
+    },
+  ];
+  render(<ReportView report={auditReport} />);
+  expect(screen.getByText(/No se indicó la fecha/)).toBeVisible();
+  expect(screen.getByText(/Revisar la fecha/)).toBeVisible();
+  expect(screen.getByText(/Consultá los plazos/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Copiar parche" })).toBeVisible();
+});
 
 it("separa vetos, resolución y satisfacción inferida al priorizar la evidencia por turno", () => {
   const open = vi.fn();
@@ -334,8 +353,6 @@ it("vuelve del mensaje sin perder el filtro de compra, el contador ni el foco", 
     conversationCount: 4,
     evaluatedCount: 4,
     createdAt: "2026-01-01",
-    flujoId: "",
-    flujoName: "Proceso",
     emphasis: [],
     freeText: "",
     errorMessage: null,

@@ -27,7 +27,6 @@ const project = {
   publicId: "p1",
   name: "Consultas",
   conversations: 0,
-  flujos: 0,
   score: null,
   suggestionsOpen: 0,
   auditStatus: "idle",

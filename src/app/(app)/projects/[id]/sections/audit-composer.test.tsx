@@ -27,7 +27,6 @@ beforeEach(() => {
       {
         id: "a",
         name: "Supervisor A",
-        flujoId: "flujo",
         defaultObjective: "ventas",
         defaultEmphasis: ["tono"],
         defaultFreeText: "Revisar precios",
@@ -35,7 +34,6 @@ beforeEach(() => {
       {
         id: "b",
         name: "Supervisor B",
-        flujoId: null,
         defaultObjective: null,
         defaultEmphasis: [],
         defaultFreeText: null,
@@ -44,13 +42,13 @@ beforeEach(() => {
   });
 });
 vi.mock("@/lib/queries", () => ({
+  useMe: () => ({ data: { role: "owner" } }),
   useProjects: () => ({
     data: [
       { publicId: "otro", name: "Otro" },
       { publicId: "p1", name: "Elegido" },
     ],
   }),
-  useFlows: () => ({ data: [] }),
   useCreateSupervisor: () => ({ mutateAsync: createSupervisor }),
   useUpdateSupervisor: () => ({}),
   useDeleteSupervisor: () => ({}),
@@ -65,7 +63,6 @@ it("conserva la selección y solo permite auditar cuando hay un proveedor config
       projectId="proyecto"
       conversations={[makeConversationStub({ id: "chat" })]}
       initialSelectedIds={["chat"]}
-      flujos={[]}
       onRun={run}
       onCancel={vi.fn()}
     />
@@ -109,7 +106,6 @@ it("usa DeepSeek si es la única clave configurada y conserva el envío manual",
       projectId="proyecto"
       conversations={[makeConversationStub({ id: "chat" })]}
       initialSelectedIds={["chat"]}
-      flujos={[]}
       onRun={run}
       onCancel={vi.fn()}
     />,
@@ -138,17 +134,6 @@ it.each([
       projectId="proyecto"
       conversations={[makeConversationStub({ id: "chat" })]}
       initialSelectedIds={["chat"]}
-      flujos={[
-        {
-          id: "flujo",
-          name: "Ventas",
-          version: "1",
-          json: "{}",
-          createdAt: "2026-01-01",
-          sizeBytes: 2,
-          agentCount: 0,
-        },
-      ]}
       onRun={run}
       onCancel={vi.fn()}
     />,
@@ -159,7 +144,6 @@ it.each([
   expect(run).toHaveBeenLastCalledWith(
     expect.objectContaining({
       supervisorId: "a",
-      flujoId: "flujo",
       objective: "ventas",
       emphasis: ["tono"],
       freeText: "Revisar precios",
@@ -170,7 +154,6 @@ it.each([
   expect(run).toHaveBeenLastCalledWith(
     expect.objectContaining({
       supervisorId: id,
-      flujoId: "",
       objective: "",
       emphasis: [],
       freeText: "",
@@ -189,7 +172,6 @@ function setup(count = 5, total = count) {
       projectId="p1"
       conversations={items}
       initialSelectedIds={chats.slice(0, count).map((c) => c.id)}
-      flujos={[]}
       pending={pending}
       onRun={run}
       onCancel={vi.fn()}
@@ -373,24 +355,13 @@ function selectSupervisor(name: string) {
   fireEvent.keyDown(screen.getByRole("option", { name }), { key: "Enter" });
 }
 
-it("no asocia el primer flujo de forma implícita y muestra el propósito y los criterios", () => {
+it("muestra el propósito y los criterios", () => {
   const run = vi.fn();
   render(
     <AuditComposer
       projectId="p1"
       conversations={[makeConversationStub({ id: "uno" })]}
       initialSelectedIds={["uno"]}
-      flujos={[
-        {
-          id: "f",
-          name: "Flujo A",
-          version: "1",
-          json: "{}",
-          createdAt: "2026-01-01",
-          sizeBytes: 2,
-          agentCount: 0,
-        },
-      ]}
       onCancel={vi.fn()}
       onRun={run}
     />,
@@ -412,7 +383,6 @@ it("no asocia el primer flujo de forma implícita y muestra el propósito y los 
   fireEvent.click(runButton());
   expect(run).toHaveBeenCalledWith(
     expect.objectContaining({
-      flujoId: "",
       supervisorId: "",
       emphasis: ["satisfaccion", "politica"],
     }),
@@ -460,7 +430,7 @@ it("pide confirmar al reemplazar criterios editados y conserva el equipo, los ch
   const { run } = setup(2);
   selectSupervisor("Supervisor A");
   fireEvent.click(check("Bruno (vos)"));
-  fireEvent.click(screen.getByText("Nombre, flujo e instrucciones"));
+  fireEvent.click(screen.getByText("Nombre e instrucciones"));
   const instructions = screen.getByLabelText("Instrucciones adicionales");
   fireEvent.change(instructions, { target: { value: "Verificar el plazo" } });
   fireEvent.change(screen.getByLabelText("Nombre de la auditoría"), {
@@ -497,7 +467,7 @@ it("anticipa las reglas del supervisor que hereda la API si se vacían los campo
   selectSupervisor("Supervisor A");
   fireEvent.click(screen.getByText("Criterios de revisión"));
   fireEvent.click(check("Tono"));
-  fireEvent.click(screen.getByText("Nombre, flujo e instrucciones"));
+  fireEvent.click(screen.getByText("Nombre e instrucciones"));
   fireEvent.change(screen.getByLabelText("Instrucciones adicionales"), {
     target: { value: "" },
   });
@@ -555,7 +525,6 @@ it("invita en la misma auditoría y actualiza el equipo sin perder la selección
           projectId="p1"
           conversations={[makeConversationStub({ id: "chat" })]}
           initialSelectedIds={["chat"]}
-          flujos={[]}
           onRun={run}
           onCancel={vi.fn()}
         />

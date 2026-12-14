@@ -10,7 +10,7 @@ import {
   Scale,
   Target,
   TrendingUp,
-  Workflow,
+  ClipboardList,
   X,
   Zap,
 } from "lucide-react";
@@ -47,8 +47,8 @@ const FLAG_STYLE: Record<
     box: "border-score-risk/30 bg-score-risk/5",
     text: "text-score-risk",
   },
-  flow: {
-    icon: Workflow,
+  omission: {
+    icon: ClipboardList,
     box: "border-border bg-muted/40",
     text: "text-foreground",
   },
