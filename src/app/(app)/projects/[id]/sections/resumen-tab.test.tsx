@@ -93,6 +93,53 @@ it("mantiene ataques y ausencias visibles sin representar porcentajes ficticios"
   expect(screen.getByText("Sin datos de satisfacción.")).toBeVisible();
   expect(screen.queryByText(/%/)).toBeNull();
 });
+it.each([
+  {
+    name: "cobertura parcial",
+    resolution: { legitimate: 4, assessed: 2, resolved: 1, pct: 50 },
+    coverage: "1 de 2 evaluables",
+    percentage: "50 %",
+    withoutEvidence: "2 sin evidencia de resolución",
+  },
+  {
+    name: "cero evaluables",
+    resolution: { legitimate: 4, assessed: 0, resolved: 0, pct: null },
+    coverage: "Sin casos evaluables",
+    percentage: null,
+    withoutEvidence: "4 sin evidencia de resolución",
+  },
+  {
+    name: "auditoría histórica",
+    resolution: { legitimate: 4, resolved: 1, pct: 25 },
+    coverage: "1 de 4 evaluables",
+    percentage: "25 %",
+    withoutEvidence: null,
+  },
+])("explica la resolución con $name", ({ resolution, coverage, percentage, withoutEvidence }) => {
+  const run: Audit = {
+    ...latest,
+    report: {
+      ...latest.report,
+      satisfaction: { satisfecho: 0, neutral: 0, insatisfecho: 0 },
+      resolution: { correctlyRejected: 0, ...resolution },
+    },
+  };
+  render(<ResumenTab audits={[run]} onOpenAudit={vi.fn()} />);
+  const region = within(screen.getByRole("region", { name: "Última auditoría" }));
+  expect(region.getByRole("heading", { name: "Resolución" })).toBeVisible();
+  expect(region.getByRole("button", { name: "Ver reporte de Cambios" })).toBeVisible();
+  expect(region.getByText(coverage)).toBeVisible();
+  if (withoutEvidence) {
+    expect(region.getByText(withoutEvidence)).toBeVisible();
+  } else {
+    expect(region.queryByText(/sin evidencia de resolución/i)).toBeNull();
+  }
+  if (percentage) {
+    expect(region.getByText(percentage)).toBeVisible();
+  } else {
+    expect(region.queryByText(/%/)).toBeNull();
+  }
+});
 it("distingue progreso, fallo y resultados de una corrida anterior", () => {
   const open = vi.fn();
   render(

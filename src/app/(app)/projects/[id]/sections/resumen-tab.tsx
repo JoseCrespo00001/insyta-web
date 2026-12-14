@@ -131,6 +131,8 @@ function AuditCard({
 function Outcomes({ audit }: { audit: Audit }) {
   const resolution = audit.report?.resolution;
   const assessed = resolution?.assessed ?? resolution?.legitimate;
+  const withoutEvidence =
+    resolution?.assessed != null ? resolution.legitimate - resolution.assessed : 0;
   return (
     <Card className="flex flex-col justify-center gap-4 p-5 sm:p-6">
       {resolution && (
@@ -142,9 +144,14 @@ function Outcomes({ audit }: { audit: Audit }) {
                 ? `${resolution.resolved} de ${assessed} evaluables`
                 : "Sin casos evaluables"}
             </p>
+            {withoutEvidence > 0 && (
+              <p className="text-sm text-muted-foreground">
+                {withoutEvidence} sin evidencia de resolución
+              </p>
+            )}
           </div>
           <strong className="text-3xl tabular-nums tracking-tight">
-            {assessed && resolution.pct != null ? `${resolution.pct}%` : "—"}
+            {assessed && resolution.pct != null ? `${resolution.pct} %` : "—"}
           </strong>
         </div>
       )}
