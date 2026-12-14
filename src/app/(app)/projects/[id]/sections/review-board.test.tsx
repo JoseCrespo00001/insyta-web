@@ -1,5 +1,11 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  focusManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
+import {
+  act,
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -52,12 +58,15 @@ const chat = {
 const base = "/api/v1/audits/a1/reviews";
 const response = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status });
-function mount(initial: Board = board, openTeam = false) {
+function mount(
+  initial: Board = board,
+  openTeam = false,
+  client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  }),
+) {
   const request = vi.fn().mockResolvedValueOnce(response(initial));
   vi.stubGlobal("fetch", request);
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  });
   render(
     <QueryClientProvider client={client}>
       <ReviewBoard auditId="a1" conversations={[chat]} openTeam={openTeam} />
@@ -66,7 +75,95 @@ function mount(initial: Board = board, openTeam = false) {
   return request;
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  cleanup();
+  if (vi.isFakeTimers()) {
+    focusManager.setFocused(undefined);
+    vi.useRealTimers();
+  }
+  vi.unstubAllGlobals();
+});
+
+function startPollingClock() {
+  vi.useFakeTimers();
+  focusManager.setFocused(true);
+}
+
+async function advancePollingClock(ms: number) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+    // React Query notifica al componente en un temporizador separado.
+    await vi.advanceTimersByTimeAsync(1);
+  });
+}
+
+const updatedBoard: Board = {
+  ...board,
+  version: 6,
+  cards: [{ ...card, stage: "done", started: true, version: 4 }],
+};
+
+it.each([
+  [401, "Tu sesión venció."],
+  [403, "Sin acceso."],
+  [404, "Este recurso ya no está disponible."],
+] as const)(
+  "pausa el sondeo tras un %i y lo reanuda después de recargar la consulta",
+  async (status, message) => {
+    startPollingClock();
+    const client = new QueryClient();
+    const request = mount(board, false, client)
+      .mockResolvedValueOnce(response({ detail: "Tablero no disponible" }, status))
+      .mockResolvedValueOnce(response(updatedBoard))
+      .mockResolvedValueOnce(response(updatedBoard));
+
+    await advancePollingClock(0);
+    expect(screen.getByText("0 de 1 revisadas")).toBeVisible();
+    expect(request).toHaveBeenCalledTimes(1);
+
+    await advancePollingClock(5000);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("alert")).toHaveTextContent(message);
+
+    await advancePollingClock(15000);
+    expect(request).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["reviews", "a1"], exact: true });
+    });
+    await advancePollingClock(0);
+    expect(request).toHaveBeenCalledTimes(3);
+    expect(screen.getByText("1 de 1 revisadas")).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    await advancePollingClock(5000);
+    expect(request).toHaveBeenCalledTimes(4);
+    expect(request).toHaveBeenLastCalledWith(
+      expect.stringContaining(base),
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+  },
+);
+
+it("recupera el tablero en el siguiente sondeo tras un 500", async () => {
+  startPollingClock();
+  const request = mount()
+    .mockResolvedValueOnce(response({ detail: "Error temporal" }, 500))
+    .mockResolvedValueOnce(response(updatedBoard));
+
+  await advancePollingClock(0);
+  expect(screen.getByText("0 de 1 revisadas")).toBeVisible();
+  expect(request).toHaveBeenCalledTimes(1);
+
+  await advancePollingClock(5000);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole("alert")).toHaveTextContent("Falló la actualización");
+
+  await advancePollingClock(5000);
+  expect(request).toHaveBeenCalledTimes(3);
+  expect(screen.getByText("1 de 1 revisadas")).toBeVisible();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
 
 it("reparte a los miembros seleccionados y muestra la asignación confirmada", async () => {
   const request = mount({

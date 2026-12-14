@@ -78,7 +78,12 @@ export function useReviews(auditId: string) {
   const query = useQuery({
     queryKey,
     queryFn: ({ signal }) => apiFetch<Board>(path, { signal }),
-    refetchInterval: 5000,
+    refetchInterval: ({ state: { error } }) => {
+      if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+        return false;
+      }
+      return 5000;
+    },
     refetchOnWindowFocus: "always",
     staleTime: 0,
     retry: false,
