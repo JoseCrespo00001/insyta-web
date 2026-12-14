@@ -189,6 +189,75 @@ it("distingue fallo de lista y de perfil sin perder la selección", () => {
   expect(reloadList).toHaveBeenCalledOnce();
 });
 
+it.each([
+  { selected: "Beta", expected: "Beta", userKey: "k2", chat: "chat-1" },
+  { selected: null, expected: "Alfa", userKey: "k1", chat: "chat-0" },
+])("restaura el contacto $expected al limpiar los filtros", ({ selected, expected, userKey, chat }) => {
+  const contacts = ["Alfa", "Beta", "Gamma", "Delta"].map((display, index) => ({
+    display,
+    userKey: "k" + (index + 1),
+    conversations: 1,
+    respectful: true,
+    riesgoso: false,
+    fraudAttempts: 0,
+    avgScore: index === 1 ? 40 : 80,
+  }));
+  clients.mockReturnValue({ data: contacts });
+  profile.mockImplementation((_: string, key: string | null) => {
+    const index = contacts.findIndex((contact) => contact.userKey === key);
+    if (index === -1) return {};
+    return {
+      data: {
+        ...contacts[index],
+        topics: [],
+        responseHoursUtc: [],
+        latestConversationId: "chat-" + index,
+      },
+    };
+  });
+  show("clientes");
+  const panel = within(screen.getByRole("tabpanel"));
+  const contact = (name: string) =>
+    panel.getByRole("button", { name: new RegExp("^" + name + "\\b") });
+  const search = panel.getByRole("searchbox", { name: "Buscar cliente" });
+  expect(panel.queryByRole("button", { name: "Limpiar filtros" })).toBeNull();
+  if (selected) fireEvent.click(contact(selected));
+  fireEvent.change(search, { target: { value: "Gamma" } });
+  expect(contact("Gamma")).toBeVisible();
+  fireEvent.click(panel.getByRole("button", { name: "Atención · 0" }));
+  expect(panel.getByRole("status")).toHaveTextContent("Sin coincidencias");
+  expect(panel.queryByRole("link", { name: "Abrir chat" })).toBeNull();
+
+  const clear = panel.getByRole("button", { name: "Limpiar filtros" });
+  clear.focus();
+  fireEvent.click(clear);
+
+  expect(search).toHaveFocus();
+  expect(search).toHaveValue("");
+  expect(panel.getByRole("button", { name: "Todos · 4" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(panel.getByRole("button", { name: "Atención · 1" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  for (const { display } of contacts) {
+    expect(contact(display)).toHaveAttribute("aria-pressed", String(display === expected));
+  }
+  expect(profile).toHaveBeenLastCalledWith("p1", userKey);
+  expect(panel.getByRole("link", { name: "Abrir chat" })).toHaveAttribute(
+    "href",
+    "/projects/p1?tab=conversaciones&chat=" + chat,
+  );
+});
+
+it("omite limpiar filtros cuando el proyecto no tiene clientes", () => {
+  show("clientes");
+  expect(screen.getByText("Todavía no hay clientes en este proyecto.")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Limpiar filtros" })).toBeNull();
+});
+
 it("distingue una mala respuesta de un chat sin puntaje y abre el contacto filtrado", () => {
   const contacts = [
     { userKey: "k1", display: "Lucía", avgScore: null, avgSatisfaction: null },

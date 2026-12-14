@@ -191,6 +191,7 @@ export function ClientesTab({ projectId }: { projectId: string }) {
   const [query, setQuery] = React.useState("");
   const [priority, setPriority] = React.useState(false);
   const [detail, setDetail] = React.useState(false);
+  const search = React.useRef<HTMLInputElement>(null);
   const back = React.useRef<HTMLButtonElement>(null);
   const list = React.useRef<HTMLDivElement>(null);
   const normalize = (value: string) =>
@@ -257,6 +258,7 @@ export function ClientesTab({ projectId }: { projectId: string }) {
         <div className="relative">
           <Search aria-hidden className="absolute left-4 top-3.5 size-4" />
           <Input
+            ref={search}
             type="search"
             className="h-11 rounded-full pl-10"
             aria-label="Buscar cliente"
@@ -299,9 +301,25 @@ export function ClientesTab({ projectId }: { projectId: string }) {
           className="min-h-0 space-y-1 overflow-y-auto overscroll-contain p-1"
         >
           {!visible.length && (
-            <p role="status" className="p-3 text-sm">
-              Sin coincidencias.
-            </p>
+            <div className="space-y-2 p-3">
+              <p role="status" className="text-sm">
+                Sin coincidencias.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="pill"
+                className="min-h-11 px-4"
+                onClick={() => {
+                  setQuery("");
+                  setPriority(false);
+                  setDetail(false);
+                  search.current?.focus();
+                }}
+              >
+                Limpiar filtros
+              </Button>
+            </div>
           )}
           {visible.map((c) => (
             <button
