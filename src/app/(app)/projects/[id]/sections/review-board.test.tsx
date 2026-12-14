@@ -390,3 +390,68 @@ it("no abre el selector de reparto a quien no tiene permiso", async () => {
   expect(await screen.findByText(/Pedile a un administrador/)).toBeVisible();
   expect(screen.queryByText("Confirmar reparto")).toBeNull();
 });
+
+it("anuncia en la misma región el conteo combinado y conserva el progreso global", async () => {
+  const conversations = [
+    { ...chat, contactName: "Alfa", preview: "Reserva" },
+    { ...chat, id: "chat2", contactName: "Beta", preview: "Reserva", needsIntervention: false },
+    { ...chat, id: "chat3", contactName: "Gamma", preview: "Reserva" },
+    { ...chat, id: "chat4", contactName: "Delta", preview: "Consulta" },
+  ];
+  const initial: Board = {
+    ...board,
+    cards: [
+      card,
+      { ...card, id: "r2", conversationId: "chat2" },
+      { ...card, id: "r3", conversationId: "chat3", assigneeId: "c", stage: "done" },
+      { ...card, id: "r4", conversationId: "chat4" },
+    ],
+  };
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(response(initial)));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const view = (items: Conversation[]) => (
+    <QueryClientProvider client={client}>
+      <ReviewBoard auditId="a1" conversations={items} />
+    </QueryClientProvider>
+  );
+  const { rerender } = render(view(conversations));
+  const search = await screen.findByRole("textbox", { name: "Buscar chat o responsable" });
+  fireEvent.change(search, { target: { value: "reserva" } });
+  const status = screen.getByRole("status");
+  const progress = screen.getByRole("progressbar", { name: "Progreso de revisión" });
+
+  function expectCount(count: number) {
+    expect(screen.getByRole("status")).toBe(status);
+    expect(status).toBeVisible();
+    expect(status.textContent?.match(new RegExp(`\\b${count} de 4\\b`, "g"))).toHaveLength(1);
+    expect(screen.queryAllByRole("button", { name: /^Abrir revisión de / })).toHaveLength(count);
+    expect(progress).toHaveAttribute("value", "1");
+    expect(progress).toHaveAttribute("max", "4");
+    expect(screen.getByText("1 de 4 revisadas")).toBeVisible();
+  }
+
+  expectCount(3);
+  fireEvent.click(screen.getByRole("button", { name: "Mis revisiones" }));
+  expectCount(2);
+  fireEvent.click(screen.getByRole("button", { name: "Alertas" }));
+  expectCount(1);
+  expect(screen.getByRole("button", { name: "Abrir revisión de Alfa" })).toBeVisible();
+
+  rerender(view([{ ...conversations[0], needsIntervention: false }, ...conversations.slice(1)]));
+  expectCount(0);
+  expect(within(status).getByText("No hay coincidencias.")).toBeVisible();
+  expect(screen.queryByText(/no tiene conversaciones para revisar/i)).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Limpiar filtros" }));
+  expectCount(4);
+  expect(within(status).queryByText("No hay coincidencias.")).toBeNull();
+  expect(search).toHaveFocus();
+});
+
+it("distingue un tablero vacío de un filtro sin coincidencias", async () => {
+  mount({ ...board, cards: [] });
+  expect(await screen.findByText("Esta auditoría todavía no tiene conversaciones para revisar.")).toBeVisible();
+  expect(screen.queryByRole("status")).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "Buscar chat o responsable" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Limpiar filtros" })).toBeNull();
+});

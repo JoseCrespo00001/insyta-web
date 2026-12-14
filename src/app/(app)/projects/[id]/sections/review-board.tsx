@@ -255,14 +255,17 @@ export function ReviewBoard({
                 <AlertTriangle aria-hidden /> Alertas
               </Button>
             </div>
-            {!filtered.length && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-card bg-card px-4 py-2">
-                <p role="status">No hay coincidencias.</p>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-card bg-card px-4 py-2 text-sm">
+              <p role="status" className="tabular-nums">
+                {filtered.length} de {cards.length} tarjetas visibles.
+                {!filtered.length && <span> No hay coincidencias.</span>}
+              </p>
+              {!filtered.length && (
                 <Button variant="ghost" onClick={clearFilters}>
                   Limpiar filtros
                 </Button>
-              </div>
-            )}
+              )}
+            </div>
             {!active && filtered.length > 0 && (
               <div className="grid grid-cols-3 gap-1 md:hidden">
                 {stageKeys.map((stage) => (
