@@ -18,7 +18,9 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { formatDateTime } from "@/lib/format";
 import { triggerDownload } from "@/lib/projects/export";
-import { type AuditDto, useAudit, useAudits } from "@/lib/queries";
+import { type AuditDto, useAudit, useAudits, useMe } from "@/lib/queries";
+import { canEditProject } from "@/lib/projects/permissions";
+import { Simulation } from "./simulation";
 import { Comparison } from "./comparison";
 import { buildGuide, type GuideSection } from "./guide";
 import { improvementsHref } from "./links";
@@ -77,7 +79,9 @@ function Finding({
   section,
   project,
   auditId,
+  canSimulate,
 }: {
+  canSimulate: boolean;
   section: GuideSection;
   project: string;
   auditId: string;
@@ -140,6 +144,9 @@ function Finding({
           section={section}
         />
       </div>
+      {canSimulate && (
+        <Simulation project={project} auditId={auditId} section={section} />
+      )}
     </Card>
   );
 }
@@ -154,6 +161,7 @@ function Document({
   auditId: string;
 }) {
   const { data, error, refetch, isLoading } = useAudit(auditId);
+  const canSimulate = canEditProject(useMe().data?.role);
   if (error) return <QueryError error={error} retry={() => void refetch()} />;
   if (isLoading) return <p role="status">Preparando la guía…</p>;
   if (!data || data.id !== auditId || !finished(data)) {
@@ -208,6 +216,7 @@ function Document({
           {guide.sections.map((section, index) => (
             <Finding
               key={index + section.title + section.prompt}
+              canSimulate={canSimulate}
               section={section}
               project={project}
               auditId={auditId}

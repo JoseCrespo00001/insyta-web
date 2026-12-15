@@ -7,7 +7,12 @@ import type { AuditDto } from "@/lib/queries/audits";
 import { formatIssueType } from "@/lib/format";
 import { bankCheck, guideChats } from "../projects/[id]/sections/coaching";
 
-type Evidence = { chatId: string; messageId?: string; note: string };
+type Evidence = {
+  chatId: string;
+  contact?: string;
+  messageId?: string;
+  note: string;
+};
 type Rule = { title: string; prompt: string; test: string; cases: string[] };
 export type GuideSection = Rule & {
   origin: string;
@@ -247,6 +252,7 @@ export function buildGuide(projectName: string, audit: AuditDto) {
     // La primera observación ya encabeza el bloque en la pantalla y en el TXT.
     block.evidence.push({
       chatId: chat.id,
+      contact: chat.contactName,
       messageId: v.messageId,
       note: [
         v.label === "error" ? "Error" : "Advertencia",

@@ -45,3 +45,35 @@ export function useUpdateImprovement(projectId: string) {
     },
   });
 }
+
+export type SimulationResult = {
+  auditId: string;
+  conversationId: string;
+  messageId: string;
+  customer: string;
+  original: string;
+  proposed: string;
+  model: string;
+  sourceNames: string[];
+};
+
+// Una generación consume saldo. No reintentar ni colocar en una cola de reconexión.
+export async function simulateReply(
+  project: string,
+  auditId: string,
+  evidence: { conversationId: string; messageId: string; instruction: string },
+) {
+  const result = await api.post<SimulationResult>(
+    `/api/v1/projects/${encodeURIComponent(project)}/audits/${encodeURIComponent(auditId)}/simulate`,
+    evidence,
+  );
+  if (
+    result.auditId !== auditId ||
+    result.conversationId !== evidence.conversationId ||
+    result.messageId !== evidence.messageId ||
+    !result.proposed?.trim()
+  ) {
+    throw new Error("La respuesta no corresponde al mensaje seleccionado.");
+  }
+  return result;
+}
