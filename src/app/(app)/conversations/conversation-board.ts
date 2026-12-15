@@ -70,9 +70,9 @@ export function entries(groups: GlobalUploadGroup[], projects: Project[]) {
   return rows;
 }
 
-export function reviewerOptions(rows: Entry[]) {
+export function reviewerOptions(rows: Entry[], roster: Reviewer[] = []) {
   const cards: Assignment[] = [];
-  const members = new Map<string, Reviewer>();
+  const members = new Map(roster.map((m) => [m.id, m]));
   for (const { chat, assigneeId: id, assigneeName: name, stage } of rows) {
     if (!chat.review) continue;
     // La API anterior omite el ID. Solo un null explícito indica «Sin asignar».
@@ -80,7 +80,7 @@ export function reviewerOptions(rows: Entry[]) {
     cards.push({ assigneeId: id, stage });
     if (id) members.set(id, { id, name: name || id });
   }
-  return cards.length
+  return cards.length || members.size
     ? assignmentSummary(cards, [...members.values()]).options
     : [];
 }

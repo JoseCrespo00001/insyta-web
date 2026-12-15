@@ -45,6 +45,7 @@ import {
 import {
   reviewError,
   useReviewChange,
+  useProjectReviewers,
   type Stage,
 } from "@/lib/queries/reviews";
 import { cn } from "@/lib/utils";
@@ -351,9 +352,14 @@ export function ConversationsView() {
     () => (project ? rows.filter((row) => row.projectId === project) : rows),
     [rows, project],
   );
+  // Con un único proyecto también podemos mostrar quién aún no recibió tarjetas.
+  const teamId =
+    project || (projects.data?.length === 1 ? projects.data[0].publicId : "");
+  const team = useProjectReviewers(teamId);
+  const roster = team.isError ? undefined : team.data?.members;
   const options = React.useMemo(
-    () => reviewerOptions(projectRows),
-    [projectRows],
+    () => reviewerOptions(projectRows, roster),
+    [projectRows, roster],
   );
   const reviewer = options.length ? (params.get("reviewer") ?? "") : "";
   const stage = selectedStage ?? (reviewer ? "all" : "todo");
@@ -524,6 +530,7 @@ export function ConversationsView() {
           onClick={() => {
             void refetch();
             void projects.refetch();
+            if (teamId) void team.refetch();
           }}
         >
           <RefreshCw

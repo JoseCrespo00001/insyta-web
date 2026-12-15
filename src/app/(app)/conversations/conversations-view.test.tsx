@@ -106,6 +106,13 @@ function mount(data = uploads(), search = "", role = "owner") {
   );
   const request = vi.fn(async (url: string, init: RequestInit) => {
     const path = new URL(url, location.origin).pathname;
+    if (path === "/api/v1/projects/p1/reviewers")
+      return Response.json({
+        members: [{ id: "user-inactivo", name: "Rocío" }],
+        readers: [{ id: "user-lector", name: "Lucas" }],
+        currentUserId: "bruno",
+        canDistribute: true,
+      });
     if (path === "/api/v1/conversations" && !init.method)
       return Response.json(data);
     if (
@@ -503,4 +510,19 @@ it("conserva el enlace al Kanban sin ofrecer cambios ni auditorías al lector", 
   expect(
     screen.queryByRole("combobox", { name: /Estado de Lucía/ }),
   ).toBeNull();
+});
+
+it("incluye integrantes sin tarjetas al elegir proyecto y excluye observadores", async () => {
+  mount(uploads(), "?project=p1");
+  fireEvent.keyDown(
+    await screen.findByRole("button", { name: /Filtrar por responsable/ }),
+    { key: "Enter" },
+  );
+  const person = await screen.findByRole("menuitemradio", {
+    name: /^Rocío, 0 de 0/,
+  });
+  expect(screen.queryByRole("menuitemradio", { name: /Lucas/ })).toBeNull();
+  fireEvent.click(person);
+  expect(await screen.findByText("Sin asignaciones")).toBeVisible();
+  expect(cards()).toHaveLength(0);
 });
