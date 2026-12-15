@@ -11,6 +11,18 @@ import * as apiModule from "@/lib/api";
 import { ApiError, api } from "@/lib/api";
 import { TeamSection } from "./team-section";
 
+for (const name of [
+  "scrollIntoView",
+  "hasPointerCapture",
+  "releasePointerCapture",
+]) {
+  if (!(name in HTMLElement.prototype))
+    Object.defineProperty(HTMLElement.prototype, name, {
+      configurable: true,
+      value: vi.fn(),
+    });
+}
+
 const { changeOrg } = vi.hoisted(() => ({ changeOrg: vi.fn() }));
 vi.mock("@/lib/auth/organization", () => ({ switchOrganization: changeOrg }));
 vi.mock("@/lib/queries", () => ({
@@ -33,7 +45,19 @@ function setup(admin = true, project = "p2") {
           { name: "Equipo", orgId: "b", role: "viewer" },
         ],
       };
-    if (path.endsWith("/invitations")) return { invitations: [] };
+    if (path.endsWith("/invitations"))
+      return {
+        contacts: [
+          { id: "u1", email: "ana@actual.test", role: "owner" },
+          { id: "u2", email: "bruno@actual.test", role: "reader" },
+        ],
+        invitations: ["accepted", "pending", "expired"].map((status, i) => ({
+          id: String(i),
+          status,
+          email: i ? status + "@destino.test" : "bruno@actual.test",
+          expiresAt: "2027-01-01T10:00:00Z",
+        })),
+      };
     throw new Error("Ruta imprevista");
   });
   const fetch = vi.spyOn(apiModule, "apiFetch").mockResolvedValue({
@@ -81,8 +105,9 @@ it("usa el proyecto elegido y descarta el enlace al cambiar de proyecto sin cach
   expect(client.getMutationCache().getAll()).toHaveLength(0);
   expect(JSON.stringify(client.getQueriesData({}))).not.toContain(token);
   const select = screen.getByRole("combobox", { name: "Proyecto" });
-  expect(select).toHaveDisplayValue("Proyecto · p2");
-  fireEvent.change(select, { target: { value: "p1" } });
+  expect(select).toHaveTextContent("Proyecto · p2");
+  fireEvent.keyDown(select, { key: "Enter" });
+  fireEvent.click(await screen.findByRole("option", { name: "Proyecto · p1" }));
   expect(screen.queryByLabelText("Enlace de invitación")).toBeNull();
   expect(await screen.findByLabelText("Correo de la persona")).toHaveValue("");
 });
@@ -92,9 +117,11 @@ it("no consulta invitaciones del proyecto sin permisos y permite cambiar de orga
   expect(await screen.findByText(/Solo la administración/)).toBeVisible();
   expect(get).not.toHaveBeenCalledWith("/api/v1/projects/p2/invitations");
   expect(screen.queryByLabelText("Correo de la persona")).toBeNull();
-  fireEvent.change(screen.getByLabelText("Organización"), {
-    target: { value: "b" },
+  expect(screen.queryByText("ana@actual.test")).toBeNull();
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "Organización" }), {
+    key: "Enter",
   });
+  fireEvent.click(await screen.findByRole("option", { name: "Equipo" }));
   fireEvent.click(screen.getByRole("button", { name: "Cambiar organización" }));
   await waitFor(() => expect(changeOrg).toHaveBeenCalledWith("b"));
 });
@@ -126,4 +153,33 @@ it("muestra por separado el permiso de revisión y el de solo lectura", async ()
   expect(screen.getByText("Puede revisar").closest("li")).toHaveTextContent(
     "Ana (vos)",
   );
+});
+
+it("distingue integrantes e invitaciones y actualiza ambas listas con un único botón", async () => {
+  const { get, fetch } = setup();
+  expect(await screen.findByText("Propietario/a")).toBeVisible();
+  expect(screen.getAllByText("bruno@actual.test")).toHaveLength(2);
+  for (const status of ["Aceptada", "Pendiente", "Vencida"])
+    expect(screen.getByText(status)).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: "Actualizar invitaciones" }),
+  ).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Actualizar equipo" }));
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  expect(
+    get.mock.calls.filter(([url]) => url.endsWith("/invitations")),
+  ).toHaveLength(2);
+});
+
+it("conserva el enlace de un solo uso al cancelar el cambio de organización", async () => {
+  vi.spyOn(api, "post").mockResolvedValue({ token: "y".repeat(43) });
+  setup();
+  await invite();
+  const link = await screen.findByLabelText("Enlace de invitación");
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "Organización" }), {
+    key: "Enter",
+  });
+  fireEvent.click(await screen.findByRole("option", { name: "Equipo" }));
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  expect(screen.getByLabelText("Enlace de invitación")).toBe(link);
 });
