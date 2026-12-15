@@ -1,4 +1,9 @@
 import { conversationChannel } from "@/lib/format";
+import {
+  assignmentSummary,
+  type Assignment,
+  type Reviewer,
+} from "@/components/shared/assignee-filter";
 import type { Stage } from "@/lib/queries/reviews";
 import type { GlobalUploadGroup } from "@/lib/queries";
 import type { Project } from "@/lib/projects/types";
@@ -13,6 +18,8 @@ export type Entry = {
   channel: string;
   name: string;
   stage: Stage;
+  assigneeId: string | null | undefined;
+  assigneeName: string | null | undefined;
   search: string;
 };
 
@@ -31,10 +38,17 @@ export function entries(groups: GlobalUploadGroup[], projects: Project[]) {
     for (const chat of group.conversations) {
       const name = chat.contact_name || chat.external_id;
       const channel = conversationChannel(chat.platform, group.filename);
+      const former = chat.review?.previous_assignee;
+      const assigneeId = former ? "former" : chat.review?.assignee_id;
+      const assigneeName = former
+        ? "Integrante anterior"
+        : chat.review?.assignee_name;
       rows.push({
         chat,
         project,
         projectId,
+        assigneeId,
+        assigneeName,
         name,
         channel,
         stage: chat.review?.stage ?? "todo",
@@ -47,7 +61,7 @@ export function entries(groups: GlobalUploadGroup[], projects: Project[]) {
             group.filename,
             chat.preview,
             chat.review?.topic,
-            chat.review?.assignee_name,
+            assigneeName,
           ].join(" "),
         ),
       });
@@ -56,10 +70,25 @@ export function entries(groups: GlobalUploadGroup[], projects: Project[]) {
   return rows;
 }
 
+export function reviewerOptions(rows: Entry[]) {
+  const cards: Assignment[] = [];
+  const members = new Map<string, Reviewer>();
+  for (const { chat, assigneeId: id, assigneeName: name, stage } of rows) {
+    if (!chat.review) continue;
+    // La API anterior omite el ID. Solo un null explícito indica «Sin asignar».
+    if (id === undefined) return [];
+    cards.push({ assigneeId: id, stage });
+    if (id) members.set(id, { id, name: name || id });
+  }
+  return cards.length
+    ? assignmentSummary(cards, [...members.values()]).options
+    : [];
+}
+
 export function filterEntries(
   rows: Entry[],
   filters: {
-    project: string;
+    reviewer: string;
     query: string;
     stage: Filter;
     alerts: boolean;
@@ -68,12 +97,14 @@ export function filterEntries(
   bookmarks: Set<string>,
 ) {
   const q = normalize(filters.query);
+  const assigneeId =
+    filters.reviewer === "unassigned" ? null : filters.reviewer;
   const counts = { todo: 0, doing: 0, done: 0, all: 0 };
   const matches = [];
   let unknownAlerts = 0;
   for (const row of rows) {
     if (
-      (filters.project && row.projectId !== filters.project) ||
+      (filters.reviewer && row.assigneeId !== assigneeId) ||
       (filters.saved && !bookmarks.has(row.chat.public_id)) ||
       (q && !row.search.includes(q))
     )

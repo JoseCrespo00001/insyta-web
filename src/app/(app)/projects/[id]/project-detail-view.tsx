@@ -128,6 +128,7 @@ export function ProjectDetailView({ projectId }: { projectId: string }) {
   ) {
     const url = new URL(window.location.href);
     url.searchParams.set("tab", next);
+    if (auditId !== url.searchParams.get("audit")) url.searchParams.delete("reviewer");
     if (auditId) url.searchParams.set("audit", auditId);
     else url.searchParams.delete("audit");
     if (view) url.searchParams.set("view", view);

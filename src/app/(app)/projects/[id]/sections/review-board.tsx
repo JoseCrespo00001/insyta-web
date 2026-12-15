@@ -26,6 +26,11 @@ import { useReviews, reviewError, type Stage } from "@/lib/queries/reviews";
 import { cn } from "@/lib/utils";
 import { ApiError } from "@/lib/api";
 import { Distribute, Move, Owner, reviewer, stages } from "./review-controls";
+import {
+  AssigneeFilter,
+  AssigneeProgress,
+  assignmentSummary,
+} from "@/components/shared/assignee-filter";
 import { ReviewDetail } from "./review-detail";
 
 const columns = {
@@ -48,7 +53,11 @@ export function ReviewBoard({
   conversations,
   openTeam = false,
   onTeamClosed,
+  initialReviewer = "",
+  onReviewerChange,
 }: {
+  initialReviewer?: string;
+  onReviewerChange?: (id: string) => void;
   openTeam?: boolean;
   onTeamClosed?: () => void;
   auditId: string;
@@ -58,7 +67,11 @@ export function ReviewBoard({
   const board = query.data;
   const [selected, setSelected] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const [mine, setMine] = useState(false);
+  const [assignee, setAssignee] = useState(initialReviewer);
+  function filterBy(id: string) {
+    setAssignee(id);
+    onReviewerChange?.(id);
+  }
   const [alerts, setAlerts] = useState(false);
   const [distributing, setDistributing] = useState(openTeam);
   function closeTeam() {
@@ -92,6 +105,8 @@ export function ReviewBoard({
   const canReview =
     board.canDistribute ||
     board.members.some((m) => m.id === board.currentUserId);
+  const mine = canReview && board.currentUserId === assignee;
+  const { options } = assignmentSummary(board.cards, board.members);
   const chats = new Map(conversations.map((c) => [c.id, c]));
   const cards = board.cards.map((card) => {
     const chat = chats.get(card.conversationId);
@@ -105,7 +120,7 @@ export function ReviewBoard({
   const term = searchText(search);
   const filtered = cards.filter(
     ({ card, chat, name, topic }) =>
-      (!canReview || !mine || card.assigneeId === board.currentUserId) &&
+      (!assignee || (card.assigneeId ?? "unassigned") === assignee) &&
       (!alerts || chat?.needsIntervention) &&
       (!term ||
         searchText(
@@ -115,7 +130,7 @@ export function ReviewBoard({
         ).includes(term)),
   );
   const active = board.cards.find((c) => c.id === selected);
-  const done = cards.filter((c) => c.card.stage === "done").length;
+  const done = options[0].done;
   function select(id: string | null) {
     setSelected(id);
     if (distributing) closeTeam();
@@ -124,13 +139,16 @@ export function ReviewBoard({
   function clearFilters() {
     setSearch("");
     setAlerts(false);
-    setMine(false);
+    filterBy("");
     document.getElementById("review-search")?.focus();
   }
   return (
     <div ref={top} tabIndex={-1} className="scroll-mt-4 space-y-4 outline-none">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-card bg-card p-4">
         <div className="min-w-40 flex-1 sm:max-w-80">
+          <p className="text-xs font-semibold text-muted-foreground">
+            Avance del equipo
+          </p>
           <h3 className="font-semibold tabular-nums">
             {done} de {cards.length} revisadas
           </h3>
@@ -250,11 +268,16 @@ export function ReviewBoard({
                   </button>
                 )}
               </div>
+              <AssigneeFilter
+                options={options}
+                value={assignee}
+                onChange={filterBy}
+              />
               <Button
                 variant={mine ? "default" : "outline"}
-                aria-pressed={canReview && mine}
+                aria-pressed={mine}
                 disabled={!canReview}
-                onClick={() => setMine(!mine)}
+                onClick={() => filterBy(mine ? "" : board.currentUserId)}
               >
                 <UserRound aria-hidden /> Mis revisiones
               </Button>
@@ -266,6 +289,7 @@ export function ReviewBoard({
                 <AlertTriangle aria-hidden /> Alertas
               </Button>
             </div>
+            <AssigneeProgress options={options} value={assignee} />
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-card bg-card px-4 py-2 text-sm">
               <p role="status" className="tabular-nums">
                 {filtered.length} de {cards.length} tarjetas visibles.

@@ -21,6 +21,7 @@ const own: GlobalReview = {
   audit_id: "aud_1",
   version: 7,
   stage: "todo",
+  assignee_id: "user-bruno",
   assignee_name: "Bruno",
   can_move: true,
   needs_intervention: true,
@@ -56,6 +57,7 @@ function uploads(): GlobalUploadGroup[] {
           id: "rev_3",
           stage: "doing",
           can_move: false,
+          assignee_id: "user-carla",
           assignee_name: "Carla",
           score: 5,
           needs_intervention: false,
@@ -75,6 +77,7 @@ function uploads(): GlobalUploadGroup[] {
           audit_id: "aud_2",
           stage: "done",
           can_move: false,
+          assignee_id: "user-carla",
           assignee_name: "Carla",
           needs_intervention: null,
           score: 0,
@@ -144,6 +147,150 @@ it("abre Por revisar con las pendientes y las aún no auditadas, y Todas incluye
   expect(button(/^Abrir conversación de Julia/)).toBeVisible();
   fireEvent.click(button("Revisadas 1"));
   expect(button(/^Abrir conversación de Eva/)).toBeVisible();
+});
+
+it("filtra por responsable en todas las etapas y conserva la selección al recargar", async () => {
+  const { request, unmount } = mount();
+  const trigger = await screen.findByRole("button", {
+    name: /^Filtrar por responsable/,
+  });
+  fireEvent.keyDown(trigger, { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: /^Carla/ }));
+  expect(location.search).toBe("?reviewer=user-carla");
+  expect(button("Todas 2")).toHaveAttribute("aria-pressed", "true");
+  expect(button(/^Abrir conversación de Julia/)).toBeVisible();
+  expect(button(/^Abrir conversación de Eva/)).toBeVisible();
+  expect(request).toHaveBeenCalledTimes(1);
+  unmount();
+  mount(uploads(), location.search);
+  expect(
+    await screen.findByRole("button", { name: "Todas 2" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(button("En revisión 1"));
+  expect(cards()).toHaveLength(1);
+  expect(button(/^Abrir conversación de Julia/)).toBeVisible();
+  expect(screen.getByLabelText("Avance · Carla")).toHaveTextContent(
+    "1 de 2 revisadas",
+  );
+  fireEvent.click(button("Con alertas"));
+  expect(cards()).toHaveLength(0);
+  fireEvent.click(button("Limpiar filtros"));
+  expect(location.search).toBe("");
+  expect(cards()).toHaveLength(4);
+});
+
+it("conserva responsable y proyecto al abrir el detalle y volver al tablero", async () => {
+  const search = "?project=p1&reviewer=user-carla";
+  const { client, rerender } = mount(uploads(), search);
+  client.setQueryData(["audit", "aud_1"], {
+    id: "aud_1",
+    name: "Ventas",
+    status: "active",
+    report: { conversations: [] },
+  });
+  client.setQueryData(["conversation", "c3"], { messages: [] });
+  fireEvent.click(
+    await screen.findByRole("button", { name: /^Abrir conversación de Julia/ }),
+  );
+  expect(location.search).toBe(search + "&chat=c3");
+  rerender(<ConversationsView />);
+  expect(screen.queryByRole("button", { name: /Lucía/ })).toBeNull();
+  fireEvent.click(button("Volver al tablero"));
+  await waitFor(() => expect(location.search).toBe(search));
+  rerender(<ConversationsView />);
+  expect(button(/^Abrir conversación de Julia/)).toHaveFocus();
+  expect(cards()).toHaveLength(1);
+});
+
+it("separa homónimos por ID y limita la selección al proyecto actual", async () => {
+  const groups = uploads();
+  groups[0].conversations[0].review!.assignee_name = "Carla";
+  const { rerender } = mount(groups, "?project=p1&reviewer=user-carla");
+  expect(
+    await screen.findByRole("button", { name: /^Abrir conversación de Julia/ }),
+  ).toBeVisible();
+  expect(cards()).toHaveLength(1);
+  expect(
+    screen.getByLabelText("Avance · Carla · user-carla"),
+  ).toHaveTextContent("0 de 1 revisadas");
+  fireEvent.change(
+    screen.getByRole("combobox", { name: "Filtrar por proyecto" }),
+    {
+      target: { value: "p2" },
+    },
+  );
+  expect(location.search).toBe("?project=p2");
+  rerender(<ConversationsView />);
+  expect(button(/^Abrir conversación de Eva/)).toBeVisible();
+  expect(cards()).toHaveLength(1);
+});
+
+it("si el responsable ya no está disponible, conserva el filtro hasta que se quite", async () => {
+  mount(uploads(), "?reviewer=anterior");
+  expect(await screen.findByText(/Responsable no disponible\./)).toBeVisible();
+  expect(cards()).toHaveLength(0);
+  fireEvent.click(button("Limpiar filtros"));
+  expect(cards()).toHaveLength(4);
+});
+
+it("separa las revisiones de un integrante anterior de las que nunca se asignaron", async () => {
+  const [group] = uploads();
+  const review = {
+    ...own,
+    assignee_id: null,
+    assignee_name: null,
+    can_move: false,
+  };
+  group.conversations.push(
+    chat("c5", "Marta", { ...review, id: "rev_5", previous_assignee: false }),
+    chat("c6", "Laura", {
+      ...review,
+      id: "rev_6",
+      previous_assignee: true,
+      stage: "done",
+    }),
+  );
+  mount([group], "?reviewer=unassigned");
+  await screen.findByRole("button", { name: /^Abrir conversación de Marta/ });
+  expect(cards()).toHaveLength(1);
+  fireEvent.keyDown(button(/^Filtrar por responsable/), { key: "Enter" });
+  fireEvent.click(
+    await screen.findByRole("menuitemradio", {
+      name: /^Integrante anterior, 1 de 1 revisadas/,
+    }),
+  );
+  expect(location.search).toBe("?reviewer=former");
+  expect(cards()).toHaveLength(1);
+  expect(button(/^Abrir conversación de Laura/)).toBeVisible();
+  expect(screen.getByText("Responsable · Integrante anterior")).toBeVisible();
+});
+
+it("Sin asignar excluye conversaciones sin revisión y no se activa con una API anterior", async () => {
+  const [group] = uploads();
+  group.conversations.push(
+    chat("c5", "Marta", {
+      ...own,
+      id: "rev_5",
+      assignee_id: null,
+      assignee_name: null,
+      can_move: false,
+    }),
+  );
+  const { unmount } = mount([group], "?reviewer=unassigned");
+  expect(
+    await screen.findByRole("button", { name: /^Abrir conversación de Marta/ }),
+  ).toBeVisible();
+  expect(cards()).toHaveLength(1);
+  unmount();
+  for (const { review } of group.conversations) {
+    if (review) delete review.assignee_id;
+  }
+  mount([group], "?reviewer=unassigned");
+  await screen.findByRole("button", { name: "Por revisar 3" });
+  expect(
+    screen.queryByRole("button", { name: /^Filtrar por responsable/ }),
+  ).toBeNull();
+  expect(cards()).toHaveLength(3);
 });
 
 it("intersecta proyecto, búsqueda, guardadas y alerta explícita, independientemente del puntaje", async () => {

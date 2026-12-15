@@ -42,6 +42,7 @@ export function AuditoriasTab({
   function setViewing(next: Audit | null, kanban = false) {
     const url = new URL(window.location.href);
     url.searchParams.set("tab", "auditorias");
+    if (next?.id !== viewing?.id) url.searchParams.delete("reviewer");
     if (next) url.searchParams.set("audit", next.id);
     else url.searchParams.delete("audit");
     if (kanban) url.searchParams.set("view", "kanban");
@@ -216,6 +217,13 @@ export function AuditoriasTab({
                   <TabsContent value="kanban">
                     <ReviewBoard
                       key={viewing.id}
+                      initialReviewer={params.get("reviewer") ?? ""}
+                      onReviewerChange={(id) => {
+                        const url = new URL(window.location.href);
+                        if (id) url.searchParams.set("reviewer", id);
+                        else url.searchParams.delete("reviewer");
+                        window.history.replaceState(null, "", url);
+                      }}
                       openTeam={openTeam}
                       onTeamClosed={() => setViewing(viewing, true)}
                       auditId={viewing.id}

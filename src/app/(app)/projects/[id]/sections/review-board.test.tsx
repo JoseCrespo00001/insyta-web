@@ -486,3 +486,76 @@ it("permite leer notas pero bloquea cambios si se pierde el permiso de revisión
   expect(screen.queryByText("Marcar revisada")).toBeNull();
   expect(screen.queryByText("Pasar revisión")).toBeNull();
 });
+
+async function chooseReviewer(label: RegExp) {
+  const trigger = await screen.findByRole("button", {
+    name: /Filtrar por responsable/,
+  });
+  fireEvent.keyDown(trigger, { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: label }));
+}
+
+it("permite al lector ver carga y avance de cada responsable, incluso tras un traspaso", async () => {
+  const request = mount({
+    ...board,
+    currentUserId: "reader",
+    reviewerIds: ["c"],
+    cards: [
+      card,
+      { ...card, id: "r2", conversationId: "chat2", stage: "done" },
+      {
+        ...card,
+        id: "r3",
+        conversationId: "chat3",
+        assigneeId: "c",
+        stage: "doing",
+      },
+      { ...card, id: "r4", conversationId: "chat4", assigneeId: null },
+    ],
+  });
+  await chooseReviewer(/^Bruno/);
+  const progress = screen.getByRole("region", { name: "Avance · Bruno" });
+  expect(progress).toHaveTextContent("1 de 2 revisadas · 50 %");
+  expect(
+    screen.getAllByRole("button", { name: /Abrir revisión de/ }),
+  ).toHaveLength(2);
+  expect(screen.queryByRole("combobox")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Alertas" }));
+  expect(
+    screen.getAllByRole("button", { name: /Abrir revisión de/ }),
+  ).toHaveLength(1);
+  expect(progress).toHaveTextContent("1 de 2 revisadas · 50 %");
+  fireEvent.click(screen.getByRole("button", { name: "Alertas" }));
+  await chooseReviewer(/^Carla/);
+  expect(
+    screen.getByRole("region", { name: "Avance · Carla" }),
+  ).toHaveTextContent("En revisión 1");
+  expect(
+    screen.getByRole("button", { name: "Abrir revisión de chat3" }),
+  ).toBeVisible();
+  await chooseReviewer(/^Sin asignar/);
+  expect(
+    screen.getByRole("button", { name: "Abrir revisión de chat4" }),
+  ).toBeVisible();
+  await chooseReviewer(/^Todo el equipo/);
+  expect(
+    screen.getAllByRole("button", { name: /Abrir revisión de/ }),
+  ).toHaveLength(4);
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it("reserva el 100 % para cuando se completa la última tarjeta", async () => {
+  mount({
+    ...board,
+    cards: Array.from({ length: 200 }, (_, i) => ({
+      ...card,
+      id: "r" + i,
+      conversationId: "c" + i,
+      stage: i === 199 ? "doing" : "done",
+    })),
+  });
+  await chooseReviewer(/^Bruno/);
+  expect(
+    screen.getByRole("region", { name: "Avance · Bruno" }),
+  ).toHaveTextContent("199 de 200 revisadas · 99 %");
+});

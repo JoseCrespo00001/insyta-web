@@ -24,6 +24,10 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
+import {
+  AssigneeFilter,
+  AssigneeProgress,
+} from "@/components/shared/assignee-filter";
 import { ConversationWorkspace } from "@/components/shared/conversation-workspace";
 import { QueryError } from "@/components/shared/query-error";
 import { ChatList, type ChatNavigation } from "@/components/shared/chat-list";
@@ -49,6 +53,7 @@ import { stages } from "../projects/[id]/sections/review-controls";
 import {
   entries,
   filterEntries,
+  reviewerOptions,
   destination,
   pageSize,
   type Entry,
@@ -221,7 +226,7 @@ function ChatCard({
       />
       {review && (
         <span className="truncate pb-2 text-xs font-medium text-muted-foreground">
-          Responsable · {review.assignee_name || "Sin asignar"}
+          Responsable · {row.assigneeName || "Sin asignar"}
         </span>
       )}
       <div className="flex min-w-0 items-center gap-1 border-t border-border pt-1">
@@ -327,7 +332,7 @@ export function ConversationsView() {
   const params = useSearchParams();
   const project = params.get("project") ?? "";
   const chatId = params.get("chat");
-  const [stage, setStage] = React.useState<Filter>("todo");
+  const [selectedStage, setStage] = React.useState<Filter>();
   const [alerts, setAlerts] = React.useState(false);
   const [saved, setSaved] = React.useState(false);
   const [query, setQuery] = React.useState("");
@@ -342,29 +347,46 @@ export function ConversationsView() {
     () => entries(data ?? [], projects.data ?? []),
     [data, projects.data],
   );
+  const projectRows = React.useMemo(
+    () => (project ? rows.filter((row) => row.projectId === project) : rows),
+    [rows, project],
+  );
+  const options = React.useMemo(
+    () => reviewerOptions(projectRows),
+    [projectRows],
+  );
+  const reviewer = options.length ? (params.get("reviewer") ?? "") : "";
+  const stage = selectedStage ?? (reviewer ? "all" : "todo");
   const { matches, counts, unknownAlerts } = filterEntries(
-    rows,
-    { query, stage, alerts, saved, project },
+    projectRows,
+    { query, stage, alerts, saved, reviewer },
     bookmarks.ids ?? noBookmarks,
   );
   const lastPage = Math.max(0, Math.ceil(matches.length / pageSize) - 1);
   const current = Math.min(page, lastPage);
   const visible = matches.slice(current * pageSize, (current + 1) * pageSize);
   const selected = chatId
-    ? rows.find(
-        (r) =>
-          r.chat.public_id === chatId && (!project || r.projectId === project),
-      )
+    ? projectRows.find((r) => r.chat.public_id === chatId)
     : null;
   function reset() {
     setPage(0);
     list.current?.scrollTo?.(0, 0);
   }
-  function changeProject(value: string) {
+  function changeProject(value: string, nextStage = stage) {
     const url = new URL(location.href);
     if (value) url.searchParams.set("project", value);
     else url.searchParams.delete("project");
+    url.searchParams.delete("reviewer");
     window.history.replaceState(null, "", url);
+    setStage(nextStage);
+    reset();
+  }
+  function changeReviewer(value: string) {
+    const url = new URL(location.href);
+    if (value) url.searchParams.set("reviewer", value);
+    else url.searchParams.delete("reviewer");
+    window.history.replaceState(null, "", url);
+    setStage("all");
     reset();
   }
   function open(id: string) {
@@ -480,6 +502,13 @@ export function ConversationsView() {
             aria-hidden
           />
         </div>
+        {options.length > 0 && (
+          <AssigneeFilter
+            options={options}
+            value={reviewer}
+            onChange={changeReviewer}
+          />
+        )}
         {project && currentProject && (
           <Button asChild variant="outline">
             <Link href={`/projects/${project}?tab=conversaciones`}>
@@ -509,6 +538,7 @@ export function ConversationsView() {
           retry={() => void projects.refetch()}
         />
       )}
+      <AssigneeProgress options={options} value={reviewer} />
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-[210px] flex-1">
           <Search
@@ -647,10 +677,9 @@ export function ConversationsView() {
                 variant="outline"
                 onClick={() => {
                   setQuery("");
-                  setStage("all");
                   setAlerts(false);
                   setSaved(false);
-                  changeProject("");
+                  changeProject("", "all");
                 }}
               >
                 <X aria-hidden />

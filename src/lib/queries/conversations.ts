@@ -37,6 +37,8 @@ export type GlobalReview = {
   id: string;
   stage: Stage;
   version: number;
+  assignee_id?: string | null;
+  previous_assignee?: boolean;
   assignee_name: string | null;
   can_move: boolean;
   needs_intervention: boolean | null;
