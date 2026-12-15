@@ -1,3 +1,4 @@
+import { formatIssueType } from "@/lib/format";
 import { triggerDownload } from "@/lib/projects/export";
 import type {
   Conversation,
@@ -72,8 +73,8 @@ export function coachingGuide(
     "Revisión interna. Esta guía refleja los resultados guardados. Verificá la versión de la política aplicable antes de editar el agente.",
     "",
     "1. QUÉ REVISAR",
-    chats.length +
-      " chats evaluados sin duplicados ni ataques. Las señales pueden coincidir en un chat.",
+    (chats.length === 1 ? "1 chat evaluado" : chats.length + " chats evaluados") +
+      " sin duplicados ni ataques. Las señales pueden coincidir en un chat.",
     ...(rules
       ? [
           "Errores · " + count((chat) => ruleResult(chat) === "error"),
@@ -118,7 +119,7 @@ export function coachingGuide(
         actions.push(
           ref +
             " · " +
-            (v.issueType || "Observación").replace(/_/g, " ") +
+            formatIssueType(v.issueType || "Observación") +
             ". " +
             (v.note || "Contrastá la respuesta con la fuente del negocio."),
         );

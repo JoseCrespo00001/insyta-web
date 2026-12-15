@@ -546,6 +546,9 @@ it("una regla citada que sí se cumplió no es una infracción", () => {
   ).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: /Descargar guía/ }));
   expect(vi.mocked(triggerDownload).mock.calls.at(-1)![1]).toContain(
+    "1 chat evaluado sin duplicados",
+  );
+  expect(vi.mocked(triggerDownload).mock.calls.at(-1)![1]).toContain(
     "Reglas o cobros para revisar · 0",
   );
 });

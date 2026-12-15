@@ -129,17 +129,12 @@ export function AuditoriasTab({
                 ) : null}
               </div>
               <p className="text-sm text-muted-foreground">
-                {viewing.status !== "running" &&
-                  `${viewing.conversationCount} conversaciones · `}
                 {formatDateTime(viewing.createdAt)}
                 {rules && " · Reglas locales · Sin IA"}
-                {viewing.status === "active" && (
-                  <>
-                    {" "}
-                    · {viewing.evaluatedCount} de {viewing.conversationCount}{" "}
-                    evaluadas
-                  </>
-                )}
+                {viewing.status === "active" &&
+                  (viewing.conversationCount === 1 && viewing.evaluatedCount === 1
+                    ? " · 1 conversación evaluada"
+                    : ` · ${viewing.evaluatedCount} de ${viewing.conversationCount} evaluadas`)}
               </p>
             </div>
             {auditDetail &&
@@ -157,9 +152,6 @@ export function AuditoriasTab({
                 <AuditProgress audit={viewing} />
                 <p className="text-sm text-critical-text">
                   {auditFailure(viewing)}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  Revisá la causa antes de iniciar otra corrida.
                 </p>
               </CardContent>
             </Card>
@@ -287,7 +279,9 @@ export function AuditoriasTab({
                   ) : null}
                 </CardTitle>
                 <CardDescription>
-                  {a.conversationCount} conversaciones ·{" "}
+                  {a.conversationCount === 1
+                    ? "1 conversación"
+                    : `${a.conversationCount} conversaciones`} ·{" "}
                   {formatDateTime(a.createdAt)}
                 </CardDescription>
               </CardHeader>
