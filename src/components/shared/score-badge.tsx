@@ -21,7 +21,7 @@ export function ScoreBadge({
     return (
       <span
         className={cn(
-          "inline-flex shrink-0 items-center rounded-full tabular-nums bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground",
+          "relative inline-flex shrink-0 items-center rounded-full tabular-nums bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground",
           className,
         )}
       >
@@ -34,7 +34,7 @@ export function ScoreBadge({
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center rounded-full tabular-nums px-2.5 py-0.5 text-xs font-semibold",
+        "relative inline-flex shrink-0 items-center rounded-full tabular-nums px-2.5 py-0.5 text-xs font-semibold",
         scoreClasses(score),
         className,
       )}

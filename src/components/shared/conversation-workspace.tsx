@@ -162,7 +162,7 @@ function Transcript({
         key={current}
         start={start + 1}
         aria-label="Mensajes"
-        className="max-h-[65vh] min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-1.5 lg:max-h-none"
+        className="relative max-h-[65vh] min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-1.5 lg:max-h-none"
       >
         {messages.slice(start, start + PAGE_SIZE).map((m, index) => {
           const bot = m.role === "assistant" || m.role === "bot";
