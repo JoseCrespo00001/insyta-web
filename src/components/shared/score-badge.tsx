@@ -1,9 +1,23 @@
 import { cn } from "@/lib/utils";
 
-function scoreClasses(score: number): string {
-  if (score >= 80) return "bg-score-good text-black";
-  if (score >= 50) return "bg-score-risk text-black";
-  return "bg-score-critical text-brand-ink";
+export function scoreLevel(score: number) {
+  if (score >= 80)
+    return {
+      label: "Bueno",
+      badge: "bg-score-good text-black",
+      text: "text-score-good",
+    };
+  if (score >= 50)
+    return {
+      label: "En riesgo",
+      badge: "bg-score-risk text-black",
+      text: "text-score-risk",
+    };
+  return {
+    label: "Crítico",
+    badge: "bg-score-critical text-brand-ink",
+    text: "text-score-critical",
+  };
 }
 
 /**
@@ -35,7 +49,7 @@ export function ScoreBadge({
     <span
       className={cn(
         "relative inline-flex shrink-0 items-center rounded-full tabular-nums px-2.5 py-0.5 text-xs font-semibold",
-        scoreClasses(score),
+        scoreLevel(score).badge,
         className,
       )}
     >

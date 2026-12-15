@@ -5,7 +5,9 @@ import {
   ArrowRight,
   Bell,
   ClipboardList,
+  ChevronDown,
   CircleAlert,
+  Info,
   ShoppingBag,
   MessagesSquare,
   FolderKanban,
@@ -22,10 +24,21 @@ import { QueryError } from "@/components/shared/query-error";
 import { SatisfactionBreakdown } from "@/components/shared/satisfaction";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { scoreLevel } from "@/components/shared/score-badge";
+import {
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+} from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate, formatDateTime, formatIssueType } from "@/lib/format";
 import { canEditProject } from "@/lib/projects/permissions";
-import { type ActivityKind, type DashboardData, useDashboard, useMe } from "@/lib/queries";
+import {
+  type ActivityKind,
+  type DashboardData,
+  useDashboard,
+  useMe,
+} from "@/lib/queries";
 
 const ACTIVITY_ICON: Record<ActivityKind, typeof Bell> = {
   alert: Bell,
@@ -72,27 +85,55 @@ function Ranking({
   );
 }
 
-function ScoreCard({ overview }: { overview: DashboardData["overview"] }) {
-  const { avgScore, scoredConversations } = overview;
+const countFormat = new Intl.NumberFormat("es-AR");
+const percentFormat = new Intl.NumberFormat("es-AR", {
+  maximumFractionDigits: 1,
+});
+
+function scoreCoverage(scored: number, total: number) {
+  const percent = (scored / total) * 100;
+  // Mantener visibles las muestras pequeñas y las coberturas aún incompletas.
+  if (percent > 0 && percent < 0.1) return "< 0,1 %";
+  if (percent > 99.9 && percent < 100) return "> 99,9 %";
+  return `${percentFormat.format(percent)} %`;
+}
+
+function ScoreCard({
+  overview,
+  total,
+}: {
+  overview: DashboardData["overview"];
+  total: number;
+}) {
+  const {
+    avgScore,
+    scoredConversations: scored,
+    conversationsEvaluated,
+  } = overview;
+  const level = avgScore == null ? null : scoreLevel(avgScore);
+  const hasCount =
+    scored != null && scored >= 0 && scored <= conversationsEvaluated;
+  const hasCoverage = hasCount && conversationsEvaluated <= total && total > 0;
+
   return (
-    <Card className="flex flex-col justify-center gap-4 border-transparent bg-brand-ink p-5 text-white dark:border-border">
-      <h2 className="text-center font-semibold">Puntaje promedio</h2>
-      <div className="relative mx-auto grid size-28 place-items-center sm:size-32">
-        <svg
-          viewBox="0 0 120 120"
-          className="absolute inset-0 -rotate-90"
-          aria-hidden
-        >
-          <circle
-            cx="60"
-            cy="60"
-            r="54"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="9"
-            className="text-white/15"
-          />
-          {avgScore != null && avgScore > 0 && (
+    <Card className="flex flex-col justify-between gap-4 border-transparent bg-brand-ink px-5 pt-5 pb-2 text-white dark:border-border">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold tracking-tight">Puntaje promedio</h2>
+        {level && (
+          <span
+            className={`rounded-full px-3 py-1 text-sm font-bold ${level.badge}`}
+          >
+            {level.label}
+          </span>
+        )}
+      </div>
+      <div className="flex items-center justify-center gap-[8%]">
+        <div className="relative grid aspect-square w-[44%] max-w-40 shrink-0 place-items-center">
+          <svg
+            viewBox="0 0 120 120"
+            className="absolute inset-0 -rotate-90"
+            aria-hidden
+          >
             <circle
               cx="60"
               cy="60"
@@ -100,33 +141,98 @@ function ScoreCard({ overview }: { overview: DashboardData["overview"] }) {
               fill="none"
               stroke="currentColor"
               strokeWidth="9"
-              pathLength="100"
-              strokeDasharray={`${avgScore} 100`}
-              strokeLinecap="round"
-              className="text-primary"
+              className="text-white/15"
             />
-          )}
-        </svg>
-        {avgScore == null ? (
-          <span className="text-sm text-white/80">Sin evaluar</span>
-        ) : (
-          <p className="text-center text-5xl font-bold tabular-nums tracking-tight">
-            {avgScore}
-            <span className="block text-sm font-medium tracking-normal text-white/75">
-              de 100
+            {avgScore != null && avgScore > 0 && (
+              <circle
+                cx="60"
+                cy="60"
+                r="54"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="9"
+                pathLength="100"
+                strokeDasharray={`${avgScore} 100`}
+                strokeLinecap="round"
+                className={level?.text}
+              />
+            )}
+          </svg>
+          {avgScore == null ? (
+            <span className="text-center text-sm text-white/80">
+              Sin puntaje
             </span>
+          ) : (
+            <p className="text-center text-4xl font-bold tabular-nums tracking-tight sm:text-5xl xl:text-6xl">
+              {avgScore}
+              <span className="block text-sm font-medium tracking-normal text-white/75">
+                de 100
+              </span>
+            </p>
+          )}
+        </div>
+        {hasCoverage ? (
+          <div className="min-w-0 max-w-40 space-y-1">
+            <p className="text-sm font-medium text-white/80">Con puntaje</p>
+            <p className="text-2xl font-bold tracking-tight tabular-nums xl:text-3xl">
+              {scoreCoverage(scored, total)}
+            </p>
+            <p className="text-sm text-white/80">
+              <strong className="block font-semibold text-white">
+                {countFormat.format(scored)} de {countFormat.format(total)}
+              </strong>{" "}
+              {total === 1 ? "chat importado" : "chats importados"}
+            </p>
+          </div>
+        ) : (
+          <p className="max-w-40 text-sm text-white/80">
+            {hasCount && conversationsEvaluated > 0
+              ? `${countFormat.format(scored)} ${scored === 1 ? "chat" : "chats"} con puntaje`
+              : "Cobertura no disponible"}
           </p>
         )}
       </div>
-      <p className="text-center text-sm text-white/80">
-        Primera evaluación por chat
-        {scoredConversations != null && (
-          <span className="block">
-            {scoredConversations} de {overview.conversationsEvaluated} con
-            puntaje
-          </span>
-        )}
-      </p>
+      <Popover>
+        <div className="border-t border-white/15 pt-1">
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              className="group flex w-full items-center gap-2 rounded-full px-2 text-sm font-semibold text-white/90 [--ring:var(--primary)] hover:text-primary focus-visible:text-primary data-[state=open]:text-primary"
+            >
+              <Info aria-hidden className="size-4" />
+              Cómo se calcula
+              <ChevronDown
+                aria-hidden
+                className="ml-auto size-4 group-aria-expanded:rotate-180"
+              />
+            </button>
+          </PopoverTrigger>
+        </div>
+        <PopoverContent
+          align="start"
+          collisionPadding={12}
+          aria-label="Cómo se calcula el puntaje"
+          className="max-h-[var(--radix-popover-content-available-height)] w-80 max-w-[calc(100vw-2rem)] space-y-3 overflow-y-auto rounded-2xl p-5 text-sm shadow-lg"
+        >
+          <p>
+            <strong>Puntaje promedio.</strong> Se suman las notas de la primera
+            evaluación de cada chat y se dividen por la cantidad de chats con
+            puntaje. Se usa la nota final o, si falta, la bruta. Se excluyen los
+            ataques y los chats sin nota.
+          </p>
+          <p>
+            <strong>Con puntaje.</strong> Es el porcentaje de chats importados
+            que tienen una nota en el conjunto de tus proyectos. Puede haber
+            chats evaluados sin nota.
+          </p>
+          {scored === 1 && total > 1 && (
+            <p>El promedio actual refleja un solo chat.</p>
+          )}
+          <p className="border-t pt-3">
+            Crítico de 0 a 49 · En riesgo de 50 a 79 · Bueno de 80 a 100
+          </p>
+        </PopoverContent>
+      </Popover>
     </Card>
   );
 }
@@ -140,11 +246,11 @@ function ProjectSummaryCard({
 }) {
   const running = p.auditStatus === "running";
   const { conversations, scoredConversations } = p;
-  const chatCount = `${conversations} ${conversations === 1 ? "chat" : "chats"}`;
+  const chatCount = `${countFormat.format(conversations)} ${conversations === 1 ? "chat" : "chats"}`;
   const coverageText =
     scoredConversations == null
       ? null
-      : `${scoredConversations} de ${chatCount} con puntaje`;
+      : `${countFormat.format(scoredConversations)} de ${chatCount} con puntaje`;
   const suggestions = `${p.suggestionsOpen} ${p.suggestionsOpen === 1 ? "sugerencia" : "sugerencias"}`;
   const actions = (running || p.suggestionsOpen > 0) && (
     <>
@@ -185,7 +291,7 @@ function ProjectSummaryCard({
             <p>{coverageText}</p>
             {conversations > 0 && (
               <progress
-                className="block h-2 w-full accent-brand-text"
+                className="block h-2 w-full appearance-none overflow-hidden rounded-full bg-muted accent-brand-text [&::-moz-progress-bar]:bg-brand-text [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-brand-text"
                 aria-label={`Cobertura de puntajes de ${label}`}
                 aria-valuetext={coverageText}
                 value={scoredConversations}
@@ -251,7 +357,8 @@ export default function DashboardPage() {
   const conversationsHref = onlyProject
     ? `/projects/${onlyProject.publicId}?tab=conversaciones`
     : "/projects";
-  const hasChats = projects.some((p) => p.conversations > 0);
+  const totalChats = projects.reduce((sum, p) => sum + p.conversations, 0);
+  const hasChats = totalChats > 0;
   const rated =
     (ov.satisfaction.satisfecho ?? 0) +
     (ov.satisfaction.neutral ?? 0) +
@@ -310,7 +417,7 @@ export default function DashboardPage() {
       </div>
       {hasData ? (
         <div className="grid gap-4 lg:grid-cols-3">
-          <ScoreCard overview={ov} />
+          <ScoreCard overview={ov} total={totalChats} />
           <div className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:col-span-2 [&>*:first-child]:col-span-2 sm:[&>*:first-child]:col-span-1">
             <MetricCard
               label="Conversaciones evaluadas"

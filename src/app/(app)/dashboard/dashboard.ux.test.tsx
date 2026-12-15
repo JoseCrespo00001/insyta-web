@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import DashboardPage from "./page";
@@ -82,7 +82,9 @@ it("distingue proyectos homónimos y separa las acciones de auditoría y mejora"
 
 it("usa el singular para la cobertura de un solo chat", () => {
   show({
-    projectSummaries: [{ ...project, conversations: 1, scoredConversations: 1 }],
+    projectSummaries: [
+      { ...project, conversations: 1, scoredConversations: 1 },
+    ],
   });
   expect(screen.getByText("1 de 1 chat con puntaje")).toBeVisible();
   expect(screen.getByRole("progressbar")).toHaveAttribute(
@@ -92,7 +94,11 @@ it("usa el singular para la cobertura de un solo chat", () => {
 });
 
 it("muestra la cobertura de cada proyecto homónimo al cambiar la respuesta de la API", () => {
-  const partialProject = { ...project, conversations: 5, scoredConversations: 2 };
+  const partialProject = {
+    ...project,
+    conversations: 5,
+    scoredConversations: 2,
+  };
   const legacyProject = { ...project, publicId: "p2", conversations: 4 };
   const emptyProject = { ...project, publicId: "p3", scoredConversations: 0 };
   const { rerender } = show({
@@ -107,7 +113,8 @@ it("muestra la cobertura de cada proyecto homónimo al cambiar la respuesta de l
     const link = screen.getByRole("link", { name: `Consultas · ${publicId}` });
     expect(link).toHaveAttribute("href", `/projects/${publicId}`);
     const content = link.closest("h3")?.parentElement;
-    if (!content) throw new Error(`Falta el contenido del proyecto ${publicId}`);
+    if (!content)
+      throw new Error(`Falta el contenido del proyecto ${publicId}`);
     return within(content);
   };
 
@@ -117,7 +124,10 @@ it("muestra la cobertura de cada proyecto homónimo al cambiar la respuesta de l
     name: "Cobertura de puntajes de Consultas · p1",
   });
   expect(partialBar).toHaveProperty("position", 0.4);
-  expect(partialBar).toHaveAttribute("aria-valuetext", "2 de 5 chats con puntaje");
+  expect(partialBar).toHaveAttribute(
+    "aria-valuetext",
+    "2 de 5 chats con puntaje",
+  );
 
   const unscored = projectContent("p2");
   expect(unscored.getByText("0 de 4 chats con puntaje")).toBeVisible();
@@ -153,7 +163,10 @@ it("muestra la cobertura de cada proyecto homónimo al cambiar la respuesta de l
     name: "Cobertura de puntajes de Consultas · p1",
   });
   expect(retained).toHaveProperty("position", 0.4);
-  expect(retained).toHaveAttribute("aria-valuetext", "2 de 5 chats con puntaje");
+  expect(retained).toHaveAttribute(
+    "aria-valuetext",
+    "2 de 5 chats con puntaje",
+  );
 });
 
 it("mantiene el denominador de satisfacción y explica el origen de los indicadores", () => {
@@ -207,7 +220,7 @@ it("calcula satisfacción solo sobre chats con datos y diferencia cobertura de i
     },
   });
   expect(screen.getByText("60%")).toBeVisible();
-  expect(screen.getByText("5 de 6 con puntaje")).toBeVisible();
+  expect(screen.getByText("5 chats con puntaje")).toBeVisible();
   expect(screen.getByText("Intención de compra con evidencia")).toBeVisible();
   expect(screen.getByText("Frustración")).toBeVisible();
   expect(screen.getByRole("link", { name: "Abrir tablero" })).toHaveAttribute(
@@ -224,4 +237,73 @@ it("ofrece revisar en vez de importar cuando el proyecto compartido está vacío
     "href",
     "/projects/p1?tab=conversaciones",
   );
+});
+
+it("distingue la nota de la cobertura sobre todos los chats importados", () => {
+  show({
+    overview: {
+      ...overview,
+      avgScore: 33,
+      scoredConversations: 1,
+      conversationsEvaluated: 2,
+    },
+    projectSummaries: [
+      { ...project, conversations: 800, scoredConversations: 1 },
+      {
+        ...project,
+        publicId: "p2",
+        conversations: 200,
+        scoredConversations: 0,
+      },
+    ],
+  });
+  expect(screen.getByText("de 100").parentElement).toHaveTextContent("33");
+  expect(screen.getByText("Crítico")).toBeVisible();
+  expect(screen.getByText("1 de 1.000")).toBeVisible();
+  expect(screen.getByText("Con puntaje")).toBeVisible();
+  expect(screen.getByText("chats importados")).toBeVisible();
+  expect(screen.getByText("0,1 %")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Cómo se calcula" }));
+  const help = screen.getByRole("dialog", {
+    name: "Cómo se calcula el puntaje",
+  });
+  expect(help).toHaveTextContent("primera evaluación");
+  expect(help).toHaveTextContent("un solo chat");
+});
+
+it.each([
+  [null, 0, 1000, "0 %", "Sin puntaje"],
+  [0, 1, 10000, "< 0,1 %", "Crítico"],
+  [50, 5, 1000, "0,5 %", "En riesgo"],
+  [79, 9999, 10000, "> 99,9 %", "En riesgo"],
+  [80, 1, 1, "100 %", "Bueno"],
+] as const)(
+  "muestra el nivel de %s y conserva coberturas parciales",
+  (avgScore, scoredConversations, conversations, percent, label) => {
+    show({
+      overview: {
+        ...overview,
+        avgScore,
+        scoredConversations,
+        conversationsEvaluated: Math.min(
+          scoredConversations + 1,
+          conversations,
+        ),
+      },
+      projectSummaries: [{ ...project, conversations, scoredConversations }],
+    });
+    expect(screen.getByText(percent)).toBeVisible();
+    expect(screen.getByText(label)).toBeVisible();
+  },
+);
+
+it("omite la tasa cuando la API no incluye el recuento de puntajes", () => {
+  show({
+    overview: { ...overview, avgScore: 75, conversationsEvaluated: 3 },
+    projectSummaries: [
+      { ...project, conversations: 12, scoredConversations: 2 },
+    ],
+  });
+  expect(screen.getByText("Cobertura no disponible")).toBeVisible();
+  expect(screen.queryByText("25 %")).not.toBeInTheDocument();
 });

@@ -3,6 +3,7 @@ import { Card } from "@/components/ui/card";
 import { formatCurrency } from "@/lib/format";
 import type { Conversation } from "@/lib/projects/types";
 import { cn } from "@/lib/utils";
+import { scoreLevel } from "./score-badge";
 import { AuditEvidence, RubricRow } from "./rubric-visual";
 
 const tone = { positive: "Positivo", neutral: "Neutral", negative: "Negativo" };
@@ -56,13 +57,7 @@ export function ConversationReport({
               {rules ? "Puntaje de reglas" : "Calidad del agente"}
             </p>
             <p className="mt-1 text-xl font-bold">
-              {score == null
-                ? "Sin puntaje"
-                : score >= 80
-                  ? "Bueno"
-                  : score >= 50
-                    ? "En riesgo"
-                    : "Crítico"}
+              {score == null ? "Sin puntaje" : scoreLevel(score).label}
             </p>
             {typeof confidence === "number" && (
               <p className="mt-1 text-xs font-medium">
