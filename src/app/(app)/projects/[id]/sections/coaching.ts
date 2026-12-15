@@ -1,3 +1,4 @@
+import { triggerDownload } from "@/lib/projects/export";
 import type {
   Conversation,
   MessageVerdict,
@@ -175,4 +176,24 @@ export function coachingGuide(
     "Esta guía no modifica al agente ni contacta a clientes.",
   );
   return lines.join("\n").replace(/(?:\d[\s.-]*){21}\d/g, "[cuenta omitida]");
+}
+
+export function guideChats(conversations: Conversation[]) {
+  return conversations.filter(
+    (c) => (c.score != null || !!c.evaluation.evaluatedAt) &&
+      !c.evaluation.isAdversarial && !c.isDuplicate,
+  );
+}
+
+export function downloadGuide(
+  auditId: string,
+  chats: Conversation[],
+  suggestions: Suggestion[],
+  provider?: string,
+) {
+  triggerDownload(
+    "guia-" + auditId + ".txt",
+    coachingGuide(auditId, chats, suggestions, provider),
+    "text/plain;charset=utf-8",
+  );
 }

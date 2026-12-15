@@ -106,6 +106,8 @@ function mount(data = uploads(), search = "", role = "owner") {
   );
   const request = vi.fn(async (url: string, init: RequestInit) => {
     const path = new URL(url, location.origin).pathname;
+    if (path === "/api/v1/settings/llm-keys")
+      return Response.json([{ provider: "deepseek", configured: true }]);
     if (path === "/api/v1/projects/p1/reviewers")
       return Response.json({
         members: [{ id: "user-inactivo", name: "Rocío" }],
@@ -417,15 +419,10 @@ it("prepara solo el chat elegido y no inicia la auditoría al abrir el proyecto"
   client.setQueryData(["audits", "p1"], []);
   client.setQueryData(["uploads", "p1"], []);
   client.setQueryData(["supervisors", "p1"], []);
-  client.setQueryData(
-    ["llm-keys"],
-    [{ provider: "anthropic", configured: true }],
-  );
+  client.setQueryData(["llm-keys"], []);
   window.history.pushState(null, "", href);
   rerender(<ProjectDetailView projectId="p1" />);
-  expect(
-    await screen.findByRole("button", { name: "Correr auditoría (1)" }),
-  ).toBeEnabled();
+  await waitFor(() => expect(button("Correr auditoría (1)")).toBeEnabled());
   expect(screen.getByRole("checkbox", { name: /Leo/ })).toBeChecked();
   expect(screen.getByRole("checkbox", { name: /Lucía/ })).not.toBeChecked();
   expect(request.mock.calls.some(([, init]) => init.method)).toBe(false);

@@ -210,59 +210,33 @@ const EXTENSIONS = [
   { name: "Slack", detail: "Alertas en tu canal" },
 ];
 
-const LLM_PROVIDERS = [
-  {
-    key: "anthropic",
-    label: "Anthropic (Claude)",
-    placeholder: "sk-ant-…",
-    hint: "Al elegir Claude, Anthropic procesa los mensajes de la auditoría.",
-  },
-  {
-    key: "deepseek",
-    label: "DeepSeek",
-    placeholder: "sk-…",
-    hint: "Al elegir este motor, DeepSeek procesa los mensajes de la auditoría.",
-  },
-];
-
-function ProviderKeyCard({
-  provider,
-  label,
-  placeholder,
-  hint,
-  status,
-  isLoading,
-}: {
-  provider: string;
-  label: string;
-  placeholder: string;
-  hint: string;
-  status?: { configured: boolean; masked: string | null };
-  isLoading: boolean;
-}) {
+function ApiKeyCard() {
+  const { data: keys = [], isLoading, error, refetch } = useLlmKeys();
+  const status = keys.find((key) => key.provider === "deepseek");
   const setKey = useSetLlmKey();
   const deleteKey = useDeleteLlmKey();
   const [value, setValue] = React.useState("");
 
+  if (error) return <QueryError error={error} retry={() => void refetch()} />;
   const busy = isLoading || setKey.isPending || deleteKey.isPending;
   function save() {
     if (busy) return;
     const key = value.trim();
     if (key.length < 8) {
-      toast.error("Pegá una API key válida");
+      toast.error("Pegá una clave válida de DeepSeek");
       return;
     }
-    const toastId = toast.loading(`Guardando API key de ${label}…`);
+    const toastId = toast.loading("Guardando clave de DeepSeek…");
     setKey.mutate(
-      { provider, apiKey: key },
+      { provider: "deepseek", apiKey: key },
       {
         onSuccess: () => {
-          toast.success(`API key de ${label} guardada`, { id: toastId });
+          toast.success("Clave de DeepSeek guardada", { id: toastId });
           setValue("");
         },
         onError: (e) =>
           toast.error(
-            e instanceof Error ? e.message : "No se pudo guardar la key",
+            e instanceof Error ? e.message : "No se pudo guardar la clave",
             { id: toastId },
           ),
       },
@@ -272,8 +246,11 @@ function ProviderKeyCard({
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">API key — {label}</CardTitle>
-        <CardDescription>{hint}</CardDescription>
+        <CardTitle className="text-base">Clave de DeepSeek</CardTitle>
+        <CardDescription>
+          DeepSeek procesa los mensajes que seleccionás al iniciar una
+          auditoría.
+        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         {isLoading ? (
@@ -294,25 +271,25 @@ function ProviderKeyCard({
               size="sm"
               className="text-destructive hover:text-destructive"
               disabled={busy}
-              aria-label={`Eliminar clave de ${label}`}
+              aria-label="Eliminar clave de DeepSeek"
               onClick={() => {
                 if (
                   !window.confirm(
-                    `¿Eliminar la clave de ${label} para tu organización?`,
+                    "¿Eliminar la clave de DeepSeek para tu organización?",
                   )
                 )
                   return;
-                const toastId = toast.loading(
-                  `Eliminando API key de ${label}…`,
-                );
-                deleteKey.mutate(provider, {
+                const toastId = toast.loading("Eliminando clave de DeepSeek…");
+                deleteKey.mutate("deepseek", {
                   onSuccess: () =>
-                    toast.success("API key eliminada", { id: toastId }),
+                    toast.success("Clave de DeepSeek eliminada", {
+                      id: toastId,
+                    }),
                   onError: (e) =>
                     toast.error(
                       e instanceof Error
                         ? e.message
-                        : "No se pudo eliminar la key",
+                        : "No se pudo eliminar la clave",
                       { id: toastId },
                     ),
                 });
@@ -337,16 +314,16 @@ function ProviderKeyCard({
           <Input
             disabled={busy}
             className="min-w-0 flex-1 basis-36"
-            aria-label={`Clave de ${label}`}
+            aria-label="Clave de DeepSeek"
             type="password"
-            placeholder={placeholder}
+            placeholder="sk-…"
             autoComplete="off"
             value={value}
             onChange={(e) => setValue(e.target.value)}
           />
           <Button
             type="submit"
-            aria-label={`Guardar clave de ${label}`}
+            aria-label="Guardar clave de DeepSeek"
             disabled={busy || !value.trim()}
           >
             {setKey.isPending ? "Guardando…" : "Guardar"}
@@ -354,26 +331,6 @@ function ProviderKeyCard({
         </form>
       </CardContent>
     </Card>
-  );
-}
-
-function ApiKeyCard() {
-  const { data: keys = [], isLoading, error, refetch } = useLlmKeys();
-  if (error) return <QueryError error={error} retry={() => void refetch()} />;
-  return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      {LLM_PROVIDERS.map((p) => (
-        <ProviderKeyCard
-          key={p.key}
-          provider={p.key}
-          label={p.label}
-          placeholder={p.placeholder}
-          hint={p.hint}
-          status={keys.find((k) => k.provider === p.key)}
-          isLoading={isLoading}
-        />
-      ))}
-    </div>
   );
 }
 

@@ -20,7 +20,7 @@ const members = [
 ];
 const team = { canDistribute: true, currentUserId: "b", members };
 beforeEach(() => {
-  keys.mockReturnValue({ data: [{ provider: "anthropic", configured: true }] });
+  keys.mockReturnValue({ data: [{ provider: "deepseek", configured: true }] });
   reviewers.mockReturnValue({ data: team });
   supervisors.mockReturnValue({
     data: [
@@ -78,14 +78,21 @@ it("conserva la selección y solo permite auditar cuando hay un proveedor config
   expect(action()).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
   expect(retry).toHaveBeenCalledOnce();
-  keys.mockReturnValue({ data: [] });
+  keys.mockReturnValue({
+    data: [{ provider: "deepseek", configured: true }],
+    isFetching: true,
+  });
   rerender(composer());
+  expect(action()).toBeDisabled();
+  keys.mockReturnValue({ data: [{ provider: "anterior", configured: true }] });
+  rerender(composer());
+  expect(screen.getByText("Falta la clave de DeepSeek")).toBeVisible();
   expect(action()).toBeDisabled();
   expect(screen.getAllByText(/Proveedores de IA/)).toHaveLength(1);
   expect(
     screen.getByRole("link", { name: /Proveedores de IA/ }),
   ).toHaveAttribute("href", "/perfil?section=extensiones");
-  keys.mockReturnValue({ data: [{ provider: "anthropic", configured: true }] });
+  keys.mockReturnValue({ data: [{ provider: "deepseek", configured: true }] });
   rerender(composer());
   fireEvent.click(action());
   expect(run).toHaveBeenCalledWith(
@@ -93,10 +100,10 @@ it("conserva la selección y solo permite auditar cuando hay un proveedor config
   );
 });
 
-it("usa DeepSeek si es la única clave configurada y conserva el envío manual", () => {
+it("envía solo a DeepSeek, sin selector de proveedores ni envío automático", () => {
   keys.mockReturnValue({
     data: [
-      { provider: "anthropic", configured: false },
+      { provider: "anterior", configured: true },
       { provider: "deepseek", configured: true },
     ],
   });
@@ -110,6 +117,7 @@ it("usa DeepSeek si es la única clave configurada y conserva el envío manual",
       onCancel={vi.fn()}
     />,
   );
+  expect(screen.queryByRole("button", { name: "DeepSeek" })).toBeNull();
   expect(screen.getByRole("status")).toHaveTextContent(
     "Se enviarán a DeepSeek",
   );
@@ -128,7 +136,7 @@ it.each([
   ["Sin supervisor", ""],
 ])("arrastra solo la selección de chats al pasar de A a %s", (label, id) => {
   const run = vi.fn();
-  keys.mockReturnValue({ data: [{ provider: "anthropic", configured: true }] });
+  keys.mockReturnValue({ data: [{ provider: "deepseek", configured: true }] });
   render(
     <AuditComposer
       projectId="proyecto"
@@ -276,21 +284,19 @@ it("ofrece elegir al terminar solo ante 404, con consentimiento explícito", () 
   expect(run.mock.calls[2][0]).not.toHaveProperty("chooseTeamAfter");
 });
 
-it("buscar, cambiar de proveedor y ver solo seleccionadas conserva los chats fuera de la vista", () => {
+it("buscar y ver solo seleccionadas conserva los chats fuera de la vista", () => {
   const { run } = setup(2, 35);
   fireEvent.change(screen.getByRole("searchbox"), {
     target: { value: "Contacto 34" },
   });
   expect(screen.getByText("2 seleccionadas fuera de la vista.")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Seleccionar visibles" }));
-  fireEvent.click(screen.getByRole("button", { name: "DeepSeek" }));
-  expect(runButton()).toBeDisabled();
+  expect(runButton()).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "Seleccionadas" }));
   expect(screen.getByRole("searchbox")).toHaveValue("");
   expect(check(/Contacto 34/)).toBeChecked();
   expect(check(/Contacto 0/)).toBeChecked();
   expect(screen.queryByRole("checkbox", { name: /Contacto 2/ })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Anthropic" }));
   fireEvent.click(runButton());
   expect(run).toHaveBeenCalledWith(
     expect.objectContaining({ conversationIds: ["c0", "c1", "c34"] }),

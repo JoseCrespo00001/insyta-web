@@ -42,6 +42,7 @@ it("evita editar durante la carga y guarda en el proveedor correcto", () => {
   const { rerender } = render(<PerfilView initialSection="extensiones" />);
   const field = screen.getByLabelText("Clave de DeepSeek");
   expect(field).toBeDisabled();
+  expect(screen.getAllByLabelText(/^Clave de /)).toHaveLength(1);
   hooks.keys.mockReturnValue({ isLoading: false, data: [] });
   rerender(<PerfilView initialSection="extensiones" />);
   fireEvent.change(field, { target: { value: "solo-prueba" } });

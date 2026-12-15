@@ -240,7 +240,7 @@
     "providers": {
       "q": "¿Cómo conecto canales y configuro la clave?",
       "a": "Hoy importás archivos. La conexión directa con WhatsApp e Instagram sigue en estudio.",
-      "b": "En <strong>Perfil → Proveedores de IA</strong>, guardá la clave de Anthropic o DeepSeek de tu organización. Insyta la cifra. Elegí ese proveedor al auditar."
+      "b": "En <strong>Perfil → Proveedores de IA</strong>, guardá la clave de DeepSeek de tu organización. Insyta la cifra y la usa para las auditorías."
     }
   },
   "cta": {

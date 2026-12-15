@@ -8,7 +8,7 @@ import { api, ApiError } from "@/lib/api";
 export type AuditPayload = {
   name?: string;
   objective?: string;
-  provider?: string;
+  provider: "deepseek" | "reglas-local";
   supervisorId?: string;
   conversationIds: string[];
   reviewerIds?: string[];
@@ -52,17 +52,18 @@ export type AuditDto = {
   };
 };
 
+const pollMs = 1000;
+
 export function useAudits(projectId: string) {
   return useQuery({
     queryKey: ["audits", projectId],
     queryFn: () => api.get<AuditDto[]>(`/api/v1/projects/${projectId}/audits`),
     enabled: !!projectId,
-    // Mientras alguna auditoría esté "running", repoll para reflejar cuando el
-    // judge termina (status -> active + report poblado).
-    refetchInterval: (q) => {
-      const data = q.state.data as AuditDto[] | undefined;
-      return data?.some((a) => a.status === "running") ? 2500 : false;
-    },
+    // La lista alimenta el avance tanto en el historial como en enlaces directos.
+    refetchInterval: ({ state }) =>
+      !state.error && state.data?.some((a) => a.status === "running")
+        ? pollMs
+        : false,
   });
 }
 
@@ -92,10 +93,7 @@ export function useAudit(auditId: string) {
     queryKey: ["audit", auditId],
     queryFn: () => api.get<AuditDto>(`/api/v1/audits/${auditId}`),
     enabled: !!auditId,
-    // Si el reporte se abre mientras el judge corre, repoll hasta que termine.
-    refetchInterval: (q) =>
-      (q.state.data as AuditDto | undefined)?.status === "running"
-        ? 2500
-        : false,
+    refetchInterval: ({ state }) =>
+      !state.error && state.data?.status === "running" ? pollMs : false,
   });
 }

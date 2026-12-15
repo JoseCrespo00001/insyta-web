@@ -46,7 +46,7 @@ import {
   useProjectReviewers,
 } from "@/lib/queries/reviews";
 import { EMPHASIS_OPTIONS, OBJECTIVES } from "@/lib/projects/emphasis";
-import { useLlmKeys, useSupervisors } from "@/lib/queries";
+import { useLlmKeys, useSupervisors, type AuditPayload } from "@/lib/queries";
 import type { Conversation } from "@/lib/projects/types";
 import { cn } from "@/lib/utils";
 
@@ -76,7 +76,7 @@ export function AuditComposer({
   onRun: (config: {
     name: string;
     objective: string;
-    provider: string;
+    provider: AuditPayload["provider"];
     supervisorId: string;
     conversationIds: string[];
     reviewerIds?: string[];
@@ -101,7 +101,7 @@ export function AuditComposer({
   );
   const staleTeam = eligible.length !== reviewerIds.length;
   const [name, setName] = React.useState("");
-  const [choice, setProvider] = React.useState<string>();
+  const [useRules, setUseRules] = React.useState(false);
   const [supervisorId, setSupervisorId] = React.useState("");
   const [changes, setChanges] = React.useState<Partial<Criteria>>({});
   const [nextSupervisor, setNextSupervisor] = React.useState<string | null>(
@@ -154,19 +154,12 @@ export function AuditComposer({
   const selectedCount = selectedIds.length;
   const staleChats = selectedCount !== picked.size;
   const keys = useLlmKeys();
-  const hasKey = (id: string) =>
-    keys.data?.some((k) => k.provider === id && k.configured);
   const [local, setLocal] = React.useState(false);
   React.useEffect(() => setLocal(isLocalDemo(location.host)), []);
-  const provider =
-    choice ??
-    (hasKey("deepseek") && (local || !hasKey("anthropic"))
-      ? "deepseek"
-      : "anthropic");
-  const rules = provider === "reglas-local";
+  const rules = local && useRules;
+  const provider = rules ? "reglas-local" : "deepseek";
   const configured = rules
-    ? local &&
-      ["precios", "catalogo", "proceso"].every((key) => {
+    ? ["precios", "catalogo", "proceso"].every((key) => {
         const doc = supervisor?.attachedData?.[key];
         return (
           !!doc &&
@@ -175,7 +168,12 @@ export function AuditComposer({
           Object.keys(doc).length > 0
         );
       })
-    : !keys.isPending && !keys.isError && hasKey(provider);
+    : !keys.isPending &&
+      !keys.isFetching &&
+      !keys.isError &&
+      keys.data?.some(
+        (key) => key.provider === "deepseek" && key.configured === true,
+      );
   const canRun =
     !pending &&
     !reading &&
@@ -185,7 +183,6 @@ export function AuditComposer({
     !staleSupervisor &&
     nextSupervisor === null &&
     !staleChats;
-  const providerName = provider === "deepseek" ? "DeepSeek" : "Anthropic";
 
   const teamSummary = staleTeam
     ? "Revisá el equipo"
@@ -249,9 +246,7 @@ export function AuditComposer({
               id="audit-summary"
             >
               <p>
-                {rules
-                  ? "Reglas locales · Sin IA"
-                  : `Se enviarán a ${providerName}`}
+                {rules ? "Reglas locales · Sin IA" : "Se enviarán a DeepSeek"}
               </p>
               <p>{teamSummary}</p>
             </div>
@@ -292,60 +287,51 @@ export function AuditComposer({
           <div className="min-w-0 space-y-3 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
             <Card className="space-y-3 border-transparent bg-brand-ink p-4 text-white">
               <h3 className="font-bold" id="audit-provider">
-                {local ? "Método de evaluación" : "Proveedor de IA"}
+                {local ? "Método de evaluación" : "Proveedor de IA · DeepSeek"}
               </h3>
-              <div
-                role="group"
-                aria-labelledby="audit-provider"
-                className="grid grid-cols-2 gap-2"
-              >
-                {["anthropic", "deepseek"].map((id) => (
-                  <Button
-                    key={id}
-                    variant={provider === id ? "default" : "ghost"}
-                    size="pill"
-                    aria-pressed={provider === id}
-                    disabled={pending}
-                    onClick={() => setProvider(id)}
-                    className={cn(
-                      "px-2",
-                      provider !== id && "bg-white/10 text-white",
-                    )}
-                  >
-                    {id === "anthropic" ? "Anthropic" : "DeepSeek"}
-                  </Button>
-                ))}
-                {local && (
-                  <Button
-                    variant={rules ? "default" : "ghost"}
-                    size="pill"
-                    aria-pressed={rules}
-                    disabled={pending}
-                    onClick={() => setProvider("reglas-local")}
-                    className={cn(
-                      "col-span-2",
-                      !rules && "bg-white/10 text-white",
-                    )}
-                  >
-                    Reglas locales
-                  </Button>
-                )}
-              </div>
+              {local && (
+                <div
+                  role="group"
+                  aria-labelledby="audit-provider"
+                  className="grid grid-cols-2 gap-2"
+                >
+                  {[false, true].map((isRules) => {
+                    const label = isRules ? "Reglas locales" : "DeepSeek";
+                    const active = rules === isRules;
+                    return (
+                      <Button
+                        key={label}
+                        variant={active ? "default" : "ghost"}
+                        size="pill"
+                        aria-pressed={active}
+                        disabled={pending}
+                        onClick={() => setUseRules(isRules)}
+                        className={cn(
+                          "px-2",
+                          !active && "bg-white/10 text-white",
+                        )}
+                      >
+                        {label}
+                      </Button>
+                    );
+                  })}
+                </div>
+              )}
               {rules ? (
                 <p className="text-sm">
                   Se cotejan los datos del comercio sin IA ni envío externo. Las
                   reglas no interpretan el manual ni las instrucciones libres.
                 </p>
-              ) : keys.isPending ? (
+              ) : keys.isPending || keys.isFetching ? (
                 <p role="status" className="text-sm">
-                  Verificando el proveedor…
+                  Verificando la clave de DeepSeek…
                 </p>
               ) : keys.isError ? (
                 <div
                   role="alert"
                   className="flex flex-wrap items-center justify-between gap-2 text-sm"
                 >
-                  No pudimos verificar el proveedor.
+                  No pudimos verificar la clave de DeepSeek.
                   <Button
                     variant="secondary"
                     onClick={() => void keys.refetch()}
@@ -363,7 +349,7 @@ export function AuditComposer({
                       aria-hidden
                       className="size-5 shrink-0 text-critical-text"
                     />
-                    Falta la clave de {providerName}
+                    Falta la clave de DeepSeek
                   </p>
                   <div className="flex items-center gap-2">
                     <Button
@@ -385,15 +371,9 @@ export function AuditComposer({
                       variant="outline"
                       size="icon"
                       aria-label="Volver a verificar la clave"
-                      disabled={keys.isFetching}
                       onClick={() => void keys.refetch()}
                     >
-                      <RefreshCw
-                        aria-hidden
-                        className={
-                          keys.isFetching ? "motion-safe:animate-spin" : ""
-                        }
-                      />
+                      <RefreshCw aria-hidden />
                     </Button>
                   </div>
                   <p className="text-sm text-muted-foreground">

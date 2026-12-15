@@ -240,7 +240,7 @@
     "providers": {
       "q": "How do I connect channels and set up my key?",
       "a": "You currently import chats by file. Direct WhatsApp and Instagram integrations are still under consideration.",
-      "b": "In <strong>Profile → AI providers</strong>, save your organization’s Anthropic or DeepSeek API key. Insyta stores it in encrypted form. Choose the same provider to evaluate your selected chats."
+      "b": "Save your organization’s DeepSeek API key in <strong>Profile → AI providers</strong>. Insyta encrypts it and uses it for audits."
     }
   },
   "cta": {

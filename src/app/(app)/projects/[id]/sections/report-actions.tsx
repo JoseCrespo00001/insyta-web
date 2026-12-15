@@ -1,4 +1,4 @@
-import { Download, FileJson, Sheet as SheetIcon } from "lucide-react";
+import { BookOpen, Download, FileJson, Sheet as SheetIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -11,7 +11,11 @@ import { toast } from "sonner";
 import { downloadAuditCsv, downloadAuditJson } from "@/lib/projects/export";
 import type { Audit } from "@/lib/projects/types";
 
+import { downloadGuide, guideChats } from "./coaching";
+
 export function ReportActions({ audit }: { audit: Audit }) {
+  const suggestions = audit.report.suggestions ?? [];
+  const chats = guideChats(audit.report.conversations ?? []);
   return (
     <div className="flex flex-wrap items-center gap-2">
       <DropdownMenu>
@@ -22,6 +26,16 @@ export function ReportActions({ audit }: { audit: Audit }) {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          {(chats.length > 0 || suggestions.length > 0) && (
+            <DropdownMenuItem
+              onSelect={() =>
+                downloadGuide(audit.id, chats, suggestions, audit.provider)
+              }
+            >
+              <BookOpen aria-hidden className="h-4 w-4" />
+              Guía para mejorar el agente (.txt)
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem
             onClick={() => {
               downloadAuditJson(audit);
@@ -39,9 +53,6 @@ export function ReportActions({ audit }: { audit: Audit }) {
           >
             <SheetIcon className="h-4 w-4" />
             Conversaciones (CSV)
-          </DropdownMenuItem>
-          <DropdownMenuItem disabled>
-            Archivar y eliminar aún no están disponibles
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

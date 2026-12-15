@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import DashboardPage from "./page";
@@ -263,12 +263,7 @@ it("distingue la nota de la cobertura sobre todos los chats importados", () => {
   expect(screen.getByText("Con puntaje")).toBeVisible();
   expect(screen.getByText("chats importados")).toBeVisible();
   expect(screen.getByText("0,1 %")).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Cómo se calcula" }));
-  const help = screen.getByRole("dialog", {
-    name: "Cómo se calcula el puntaje",
-  });
-  expect(help).toHaveTextContent("primera evaluación");
-  expect(help).toHaveTextContent("un solo chat");
+  expect(screen.queryByText("Cómo se calcula")).not.toBeInTheDocument();
 });
 
 it.each([

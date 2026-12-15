@@ -344,7 +344,7 @@ export const evaluations: Evaluation[] = [
     topic: "tracking",
     summary:
       "El bot derivó a soporte siendo él el canal. Cliente frustrado, se fue.",
-    modelUsed: "claude-haiku-4-5",
+    modelUsed: "deepseek-flash",
     tokensInput: 680,
     tokensOutput: 210,
     costUsd: 0.0011,
@@ -370,7 +370,7 @@ export const evaluations: Evaluation[] = [
     scopeViolation: false,
     topic: "agendamiento",
     summary: "Agendó la visita rápido y sin fricción.",
-    modelUsed: "claude-haiku-4-5",
+    modelUsed: "deepseek-flash",
     tokensInput: 520,
     tokensOutput: 180,
     costUsd: 0.0009,

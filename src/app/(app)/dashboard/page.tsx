@@ -5,9 +5,7 @@ import {
   ArrowRight,
   Bell,
   ClipboardList,
-  ChevronDown,
   CircleAlert,
-  Info,
   ShoppingBag,
   MessagesSquare,
   FolderKanban,
@@ -25,11 +23,6 @@ import { SatisfactionBreakdown } from "@/components/shared/satisfaction";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { scoreLevel } from "@/components/shared/score-badge";
-import {
-  Popover,
-  PopoverTrigger,
-  PopoverContent,
-} from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate, formatDateTime, formatIssueType } from "@/lib/format";
 import { canEditProject } from "@/lib/projects/permissions";
@@ -116,7 +109,7 @@ function ScoreCard({
   const hasCoverage = hasCount && conversationsEvaluated <= total && total > 0;
 
   return (
-    <Card className="flex flex-col justify-between gap-4 border-transparent bg-brand-ink px-5 pt-5 pb-2 text-white dark:border-border">
+    <Card className="flex flex-col gap-3 border-transparent bg-brand-ink p-5 text-white dark:border-border">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold tracking-tight">Puntaje promedio</h2>
         {level && (
@@ -127,8 +120,8 @@ function ScoreCard({
           </span>
         )}
       </div>
-      <div className="flex items-center justify-center gap-[8%]">
-        <div className="relative grid aspect-square w-[44%] max-w-40 shrink-0 place-items-center">
+      <div className="flex flex-1 items-center justify-center gap-[8%]">
+        <div className="relative grid aspect-square w-[44%] max-w-44 shrink-0 place-items-center">
           <svg
             viewBox="0 0 120 120"
             className="absolute inset-0 -rotate-90"
@@ -192,47 +185,6 @@ function ScoreCard({
           </p>
         )}
       </div>
-      <Popover>
-        <div className="border-t border-white/15 pt-1">
-          <PopoverTrigger asChild>
-            <button
-              type="button"
-              className="group flex w-full items-center gap-2 rounded-full px-2 text-sm font-semibold text-white/90 [--ring:var(--primary)] hover:text-primary focus-visible:text-primary data-[state=open]:text-primary"
-            >
-              <Info aria-hidden className="size-4" />
-              Cómo se calcula
-              <ChevronDown
-                aria-hidden
-                className="ml-auto size-4 group-aria-expanded:rotate-180"
-              />
-            </button>
-          </PopoverTrigger>
-        </div>
-        <PopoverContent
-          align="start"
-          collisionPadding={12}
-          aria-label="Cómo se calcula el puntaje"
-          className="max-h-[var(--radix-popover-content-available-height)] w-80 max-w-[calc(100vw-2rem)] space-y-3 overflow-y-auto rounded-2xl p-5 text-sm shadow-lg"
-        >
-          <p>
-            <strong>Puntaje promedio.</strong> Se suman las notas de la primera
-            evaluación de cada chat y se dividen por la cantidad de chats con
-            puntaje. Se usa la nota final o, si falta, la bruta. Se excluyen los
-            ataques y los chats sin nota.
-          </p>
-          <p>
-            <strong>Con puntaje.</strong> Es el porcentaje de chats importados
-            que tienen una nota en el conjunto de tus proyectos. Puede haber
-            chats evaluados sin nota.
-          </p>
-          {scored === 1 && total > 1 && (
-            <p>El promedio actual refleja un solo chat.</p>
-          )}
-          <p className="border-t pt-3">
-            Crítico de 0 a 49 · En riesgo de 50 a 79 · Bueno de 80 a 100
-          </p>
-        </PopoverContent>
-      </Popover>
     </Card>
   );
 }

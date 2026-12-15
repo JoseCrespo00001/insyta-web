@@ -16,7 +16,8 @@ import { toast } from "sonner";
 
 import {
   bankCheck,
-  coachingGuide,
+  downloadGuide,
+  guideChats,
   dissatisfied,
   followUp,
   policyIssue,
@@ -31,7 +32,7 @@ import { ScoreBadge } from "@/components/shared/score-badge";
 import { SuggestionExtras } from "@/components/shared/suggestion-extras";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { downloadAuditServerCsv, triggerDownload } from "@/lib/projects/export";
+import { downloadAuditServerCsv } from "@/lib/projects/export";
 import { formatCurrency, formatIssueType } from "@/lib/format";
 import type {
   Conversation,
@@ -550,9 +551,7 @@ export function ReportView({
   const evaluated = convs.filter(
     (c) => c.score != null || !!c.evaluation.evaluatedAt,
   );
-  const legit = evaluated.filter(
-    (c) => !c.evaluation.isAdversarial && !c.isDuplicate,
-  );
+  const legit = guideChats(convs);
   const hasIntentData = legit.some(
     (c) => c.evaluation.rubric?.evidence != null,
   );
@@ -815,11 +814,7 @@ export function ReportView({
             variant="outline"
             className="min-h-11 text-foreground"
             onClick={() =>
-              triggerDownload(
-                "guia-" + auditId + ".txt",
-                coachingGuide(auditId, legit, report.suggestions, provider),
-                "text/plain;charset=utf-8",
-              )
+              downloadGuide(auditId, legit, report.suggestions, provider)
             }
           >
             <Download aria-hidden />

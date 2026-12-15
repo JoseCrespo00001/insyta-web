@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ApiError } from "@/lib/api";
 import {
+  type AuditPayload,
   useAudits,
   useConversations,
   useCreateAudit,
@@ -261,7 +262,7 @@ function ProjectContent({
   function createAudit(config: {
     name: string;
     objective: string;
-    provider: string;
+    provider: AuditPayload["provider"];
     supervisorId: string;
     conversationIds: string[];
     reviewerIds?: string[];
@@ -308,14 +309,12 @@ function ProjectContent({
           else showTab("auditorias");
         },
         onError: (e) => {
-          // 402: la org no tiene API key de LLM cargada. Mostramos el mensaje
-          // del backend y un CTA directo a la sección de API keys del perfil.
           if (e instanceof ApiError && e.status === 402) {
-            toast.error(e.message, {
+            toast.error("Configurá la clave de DeepSeek en Perfil.", {
               id: toastId,
               duration: 10_000,
               action: {
-                label: "Ir a Configuración",
+                label: "Abrir Perfil",
                 onClick: () =>
                   window.open(
                     "/perfil?section=extensiones",

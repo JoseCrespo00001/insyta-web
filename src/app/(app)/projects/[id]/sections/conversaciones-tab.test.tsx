@@ -82,7 +82,7 @@ vi.mock("@/lib/queries", () => ({
   useAudit: detail,
   useCreateAudit: () => ({ mutate: run }),
   useSupervisors: () => ({}),
-  useLlmKeys: () => ({ data: [{ provider: "anthropic", configured: true }] }),
+  useLlmKeys: () => ({ data: [{ provider: "deepseek", configured: true }] }),
   useUploads: () => ({
     data: [
       {
@@ -105,7 +105,7 @@ beforeEach(() => {
     data: { userId: "bruno", orgId: "norte", role: "owner" },
   });
   audits.mockReturnValue({ data: [] });
-  detail.mockReturnValue({});
+  detail.mockClear().mockReturnValue({});
   reviewers.mockReturnValue({
     data: {
       currentUserId: "admin",
@@ -496,6 +496,158 @@ it.each([false, true])(
     expect(
       screen.getByRole("progressbar", { name: "Conversaciones evaluadas" }),
     ).toHaveValue(1);
+  },
+);
+
+it.each([
+  [0, "Preparando la auditoría"],
+  [3, "Procesando conversaciones"],
+  [10, "Generando el informe"],
+])(
+  "muestra el avance real de %i evaluadas en historial, reporte y enlace directo al Kanban",
+  async (evaluatedCount, phase) => {
+    audits.mockReturnValue({
+      data: [
+        {
+          id: "a1",
+          name: "Control",
+          status: "running",
+          conversationCount: 10,
+          evaluatedCount,
+          createdAt: "2026-01-01",
+          provider: "deepseek",
+          report: { total: 0 },
+        },
+      ],
+    });
+    const list = await openProject("auditorias");
+    const checkProgress = () => {
+      expect(screen.getByText(phase)).toBeVisible();
+      const bar = screen.getByRole("progressbar", {
+        name: "Conversaciones evaluadas",
+      });
+      expect(bar).toHaveAttribute("max", "10");
+      expect(bar).toHaveAttribute("value", String(evaluatedCount));
+      expect(screen.getByRole("status")).toHaveTextContent(
+        evaluatedCount + " de 10 evaluadas",
+      );
+      expect(detail).not.toHaveBeenCalledWith("a1");
+    };
+    checkProgress();
+    fireEvent.click(button("Ver avance"));
+    checkProgress();
+    expect(screen.queryByText(/10 conversaciones ·/)).toBeNull();
+    expect(screen.queryByText("En curso…")).toBeNull();
+    expect(screen.queryByText("Cargando reporte…")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Descargar" })).toBeNull();
+    list.unmount();
+    await openProject("auditorias&audit=a1&view=kanban");
+    checkProgress();
+    expect(
+      screen.getByText(/Al terminar vas a ver las tarjetas/),
+    ).toBeVisible();
+  },
+);
+
+it.each([0, 2, 5])(
+  "conserva el último recuento de %i evaluadas al fallar, sin ofrecer informe",
+  async (evaluatedCount) => {
+    audits.mockReturnValue({
+      data: [
+        {
+          id: "a1",
+          name: "Control",
+          status: "failed",
+          conversationCount: 5,
+          evaluatedCount,
+          createdAt: "2026-01-01",
+          errorMessage: "Se interrumpió la corrida.",
+        },
+      ],
+    });
+    const checkFailure = () => {
+      expect(
+        screen.getByText(evaluatedCount + " de 5 evaluadas antes del fallo"),
+      ).toBeVisible();
+      expect(screen.queryByRole("progressbar")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Descargar" })).toBeNull();
+    };
+    const list = await openProject("auditorias");
+    checkFailure();
+    fireEvent.click(button("Ver error"));
+    checkFailure();
+    list.unmount();
+    await openProject("resumen");
+    checkFailure();
+  },
+);
+
+it("no confunde un conteo ausente con cero evaluadas", async () => {
+  audits.mockReturnValue({
+    data: [
+      {
+        id: "a1",
+        name: "Control",
+        status: "running",
+        conversationCount: 10,
+        createdAt: "2026-01-01",
+      },
+    ],
+  });
+  await openProject("auditorias&audit=a1");
+  expect(screen.getByRole("progressbar")).not.toHaveAttribute("value");
+  expect(screen.queryByText(/0 de 10/)).toBeNull();
+});
+
+it("ofrece una nueva auditoría con DeepSeek ante un proveedor histórico retirado", async () => {
+  audits.mockReturnValue({
+    data: [
+      {
+        id: "a1",
+        name: "Control",
+        status: "failed",
+        conversationCount: 3,
+        createdAt: "2026-01-01",
+        provider: "anterior",
+        errorMessage: "Configurá la API key anterior.",
+      },
+    ],
+  });
+  await openProject("auditorias");
+  expect(screen.getByText(/nueva auditoría con DeepSeek/)).toBeVisible();
+  fireEvent.click(button("Ver error"));
+  expect(screen.getByText(/nueva auditoría con DeepSeek/)).toBeVisible();
+  expect(screen.queryByText(/API key anterior/)).toBeNull();
+});
+
+it.each([
+  [
+    "Falta API key del motor de fallback",
+    "Falló el proveedor alternativo. Se desconoce el motivo del fallo inicial.",
+  ],
+  [
+    "DeepSeek informó saldo insuficiente. Revisá tu cuenta.",
+    "DeepSeek informó saldo insuficiente. Revisá tu cuenta.",
+  ],
+])(
+  "distingue el motivo de la falla sin recomendar una clave equivocada (%s)",
+  async (errorMessage, expected) => {
+    audits.mockReturnValue({
+      data: [
+        {
+          id: "a1",
+          name: "Control",
+          status: "failed",
+          conversationCount: 2,
+          createdAt: "2026-01-01",
+          provider: "deepseek",
+          errorMessage,
+        },
+      ],
+    });
+    await openProject("auditorias&audit=a1");
+    expect(screen.getByText(expected)).toBeVisible();
+    expect(screen.queryByText(/Revisá la clave/)).toBeNull();
   },
 );
 

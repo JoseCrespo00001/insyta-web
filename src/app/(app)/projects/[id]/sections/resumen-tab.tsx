@@ -6,6 +6,7 @@ import {
   ShieldAlert,
 } from "lucide-react";
 
+import { AuditProgress, auditFailure } from "./audit-progress";
 import { MetricCard } from "@/components/shared/metric-card";
 import { SatisfactionBreakdown } from "@/components/shared/satisfaction";
 import { ScoreBadge } from "@/components/shared/score-badge";
@@ -19,26 +20,14 @@ type Section = "conversaciones" | "auditorias";
 function AuditResult({ audit }: { audit: Audit }) {
   if (audit.status === "failed")
     return (
-      <p className="text-sm font-semibold text-critical-text">
-        Falló{audit.errorMessage && ` · ${audit.errorMessage}`}
-      </p>
-    );
-  if (audit.status === "running")
-    return (
-      <div className="space-y-1 text-sm font-semibold">
-        <p>
-          En curso · {audit.evaluatedCount} de {audit.conversationCount}
+      <div className="space-y-1">
+        <p className="text-sm font-semibold text-critical-text">
+          Falló · {auditFailure(audit)}
         </p>
-        {audit.conversationCount > 0 && (
-          <progress
-            className="block h-2 w-full accent-brand-text"
-            aria-label="Conversaciones evaluadas"
-            value={audit.evaluatedCount}
-            max={audit.conversationCount}
-          />
-        )}
+        <AuditProgress audit={audit} />
       </div>
     );
+  if (audit.status === "running") return <AuditProgress audit={audit} />;
 
   const score = audit.report?.avgScore;
   const attacks = audit.report?.adversarial?.total ?? 0;

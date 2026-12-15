@@ -11,11 +11,11 @@ export type LlmKeyStatus = {
   masked: string | null;
 };
 
-// Lista de keys por proveedor (anthropic, deepseek).
+// Revalidar al abrir el formulario y al volver desde Perfil.
 export function useLlmKeys() {
   return useQuery({
     queryKey: ["llm-keys"],
-    // La clave puede cambiar en la pestaña de Perfil mientras se arma una auditoría.
+    refetchOnMount: "always",
     refetchOnWindowFocus: "always",
     queryFn: () => api.get<LlmKeyStatus[]>("/api/v1/settings/llm-keys"),
   });
@@ -24,7 +24,7 @@ export function useLlmKeys() {
 export function useSetLlmKey() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { provider: string; apiKey: string }) =>
+    mutationFn: (input: { provider: "deepseek"; apiKey: string }) =>
       api.put<LlmKeyStatus>(`/api/v1/settings/llm-keys/${input.provider}`, {
         apiKey: input.apiKey,
       }),
@@ -35,7 +35,7 @@ export function useSetLlmKey() {
 export function useDeleteLlmKey() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (provider: string) =>
+    mutationFn: (provider: "deepseek") =>
       api.del<LlmKeyStatus>(`/api/v1/settings/llm-keys/${provider}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["llm-keys"] }),
   });

@@ -5,6 +5,7 @@ import { QueryError } from "@/components/shared/query-error";
 import { ReviewBoard } from "./review-board";
 import { ArrowLeft, ClipboardList, Plus } from "lucide-react";
 
+import { AuditProgress, auditFailure } from "./audit-progress";
 import { ReportActions } from "./report-actions";
 import { ReportView } from "./report-view";
 import { ConversationWorkspace } from "@/components/shared/conversation-workspace";
@@ -56,7 +57,16 @@ export function AuditoriasTab({
   } | null>(null);
   // Detalle real: GET /audits/{id} compone el report completo (conversaciones +
   // evaluations + verdicts por mensaje). La lista solo trae el resumen.
-  const { data: auditDetail, error, refetch } = useAudit(viewing?.id ?? "");
+  // El resumen ya trae el avance. Pedir el informe únicamente cuando esté listo.
+  const {
+    data: auditDetail,
+    error,
+    refetch,
+  } = useAudit(
+    viewing && (viewing.status === "active" || viewing.status === "archived")
+      ? viewing.id
+      : "",
+  );
   const provider = auditDetail?.provider ?? viewing?.provider;
   const rules = provider === "reglas-local";
   const viewingReport: Report = ((
@@ -108,11 +118,7 @@ export function AuditoriasTab({
                 <h2 className="text-xl font-semibold tracking-tight [overflow-wrap:anywhere]">
                   {viewing.name}
                 </h2>
-                {viewing.status === "running" ? (
-                  <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-brand-text">
-                    En curso…
-                  </span>
-                ) : viewing.status === "failed" ? (
+                {viewing.status === "failed" ? (
                   <span className="rounded-full bg-score-critical/15 px-2 py-0.5 text-xs font-medium text-critical-text">
                     Falló
                   </span>
@@ -123,7 +129,8 @@ export function AuditoriasTab({
                 ) : null}
               </div>
               <p className="text-sm text-muted-foreground">
-                {viewing.conversationCount} conversaciones ·{" "}
+                {viewing.status !== "running" &&
+                  `${viewing.conversationCount} conversaciones · `}
                 {formatDateTime(viewing.createdAt)}
                 {rules && " · Reglas locales · Sin IA"}
                 {viewing.status === "active" && (
@@ -147,29 +154,24 @@ export function AuditoriasTab({
           {viewing.status === "failed" ? (
             <Card>
               <CardContent className="space-y-1 p-6">
+                <AuditProgress audit={viewing} />
                 <p className="text-sm text-critical-text">
-                  {viewing.errorMessage || "La auditoría no se completó."}
+                  {auditFailure(viewing)}
                 </p>
                 <p className="text-xs text-muted-foreground">
                   Revisá la causa antes de iniciar otra corrida.
                 </p>
               </CardContent>
             </Card>
-          ) : showBoard && viewing.status === "running" ? (
-            <Card className="grid gap-3 p-5" role="status">
-              <h3 className="font-bold">Preparando el Kanban</h3>
-              <progress
-                className="h-2 w-full accent-brand-text"
-                aria-label="Conversaciones evaluadas"
-                max={Math.max(1, viewing.conversationCount)}
-                value={viewing.evaluatedCount ?? 0}
-              />
+          ) : viewing.status === "running" ? (
+            <Card className="grid gap-3 p-5">
+              <AuditProgress audit={viewing} />
               <p className="text-sm text-muted-foreground">
-                {viewing.evaluatedCount ?? 0} de {viewing.conversationCount}{" "}
-                evaluadas.{" "}
                 {openTeam
                   ? "Al terminar vas a poder elegir revisores."
-                  : "Al terminar vas a ver las tarjetas asignadas."}
+                  : showBoard
+                    ? "Al terminar vas a ver las tarjetas asignadas."
+                    : "El reporte se abrirá cuando termine la auditoría."}
               </p>
             </Card>
           ) : error ? (
@@ -181,12 +183,7 @@ export function AuditoriasTab({
             >
               <TabsList aria-label="Vista de auditoría">
                 <TabsTrigger value="report">Reporte</TabsTrigger>
-                <TabsTrigger
-                  value="kanban"
-                  disabled={viewing.status === "running"}
-                >
-                  Kanban
-                </TabsTrigger>
+                <TabsTrigger value="kanban">Kanban</TabsTrigger>
               </TabsList>
               {!auditDetail ? (
                 <p role="status">Cargando reporte…</p>
@@ -296,38 +293,14 @@ export function AuditoriasTab({
               </CardHeader>
               <CardContent className="mt-auto space-y-3">
                 {a.status === "running" ? (
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-sm text-muted-foreground">
-                      <span>Evaluadas</span>
-                      <span className="tabular-nums">
-                        {a.evaluatedCount}/{a.conversationCount}
-                      </span>
-                    </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-                      <div
-                        className="h-full rounded-full bg-primary transition-all duration-500"
-                        style={{
-                          width: `${
-                            a.conversationCount
-                              ? Math.max(
-                                  4,
-                                  Math.round(
-                                    (a.evaluatedCount / a.conversationCount) *
-                                      100,
-                                  ),
-                                )
-                              : 4
-                          }%`,
-                        }}
-                      />
-                    </div>
-                  </div>
+                  <AuditProgress audit={a} />
                 ) : a.status === "failed" ? (
-                  <p className="text-sm text-critical-text">
-                    {/key|api|llm/i.test(a.errorMessage ?? "")
-                      ? "Revisá la clave del proveedor en Perfil → Proveedores de IA."
-                      : a.errorMessage || "La auditoría no se completó."}
-                  </p>
+                  <div className="space-y-1">
+                    <AuditProgress audit={a} />
+                    <p className="text-sm text-critical-text">
+                      {auditFailure(a)}
+                    </p>
+                  </div>
                 ) : (
                   <span className="text-sm text-muted-foreground">
                     {a.provider === "reglas-local"
