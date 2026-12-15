@@ -22,7 +22,7 @@ import {
 } from "@/lib/queries/improvements";
 import type { GuideSection } from "./guide";
 
-function failure(error: unknown) {
+export function simulationFailure(error: unknown) {
   if (error instanceof ApiError) {
     switch (error.status) {
       case 402:
@@ -60,10 +60,18 @@ function failure(error: unknown) {
 
 type Props = { project: string; auditId: string; section: GuideSection };
 
+export function simulationTurns(section: GuideSection) {
+  const seen = new Set<string>();
+  return section.evidence.flatMap((e) => {
+    if (!e.chatId.trim() || !e.messageId?.trim() || seen.has(e.messageId))
+      return [];
+    seen.add(e.messageId);
+    return [{ ...e, messageId: e.messageId }];
+  });
+}
+
 export function Simulation({ project, auditId, section }: Props) {
-  const turns = section.evidence.flatMap((e) =>
-    e.messageId ? [{ ...e, messageId: e.messageId }] : [],
-  );
+  const turns = simulationTurns(section);
   const [selected, setSelected] = useState("");
   const turn = turns.find((t) => t.messageId === selected) ?? turns[0];
   const [busy, setBusy] = useState(false);
@@ -113,7 +121,7 @@ export function Simulation({ project, auditId, section }: Props) {
         }),
       );
     } catch (cause) {
-      setError(failure(cause));
+      setError(simulationFailure(cause));
     } finally {
       lock.current = false;
       setBusy(false);

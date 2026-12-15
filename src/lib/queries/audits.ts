@@ -20,6 +20,7 @@ export type AuditPayload = {
 // calza con el tipo `Audit` del front (status incluye "running" mientras corre
 // el judge). Se tipa laxo acá y se castea en la vista.
 export type AuditDto = {
+  supportsImprovementValidation?: boolean;
   provider?: string;
   id: string;
   name: string;

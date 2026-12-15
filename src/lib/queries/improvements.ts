@@ -77,3 +77,68 @@ export async function simulateReply(
   }
   return result;
 }
+
+export type Judgment = {
+  verdict: "cumple" | "falla" | "sin_evidencia";
+  reason: string;
+  source: string | null;
+  quote: string | null;
+};
+
+export type ValidationResult = SimulationResult & {
+  criterion: string;
+  sourceVersion: string;
+  before: Judgment;
+  after: Judgment;
+};
+
+function validJudgment(item: Judgment, sources: string[]): boolean {
+  if (!item?.reason?.trim()) return false;
+  if (item.verdict === "sin_evidencia")
+    return item.source == null && item.quote == null;
+  return (
+    (item.verdict === "cumple" || item.verdict === "falla") &&
+    typeof item.source === "string" &&
+    !item.source.endsWith(" (parcial)") &&
+    sources.includes(item.source) &&
+    !!item.quote?.trim()
+  );
+}
+
+export async function validateImprovement(
+  project: string,
+  auditId: string,
+  input: {
+    conversationId: string;
+    messageId: string;
+    instruction: string;
+    criterion: string;
+  },
+) {
+  const result = await api.post<ValidationResult>(
+    `/api/v1/projects/${encodeURIComponent(project)}/audits/${encodeURIComponent(auditId)}/validate-improvement`,
+    input,
+  );
+  if (
+    result.auditId !== auditId ||
+    result.conversationId !== input.conversationId ||
+    result.messageId !== input.messageId ||
+    result.criterion !== input.criterion ||
+    !result.customer?.trim() ||
+    !result.original?.trim() ||
+    !result.proposed?.trim() ||
+    !result.model?.trim() ||
+    typeof result.sourceVersion !== "string" ||
+    !/^[0-9a-f]{64}$/i.test(result.sourceVersion) ||
+    !Array.isArray(result.sourceNames) ||
+    !result.sourceNames.length ||
+    !result.sourceNames.every((s) => typeof s === "string" && s.trim()) ||
+    !validJudgment(result.before, result.sourceNames) ||
+    !validJudgment(result.after, result.sourceNames)
+  ) {
+    throw new Error(
+      "La validación recibida está incompleta o corresponde a otro mensaje.",
+    );
+  }
+  return result;
+}

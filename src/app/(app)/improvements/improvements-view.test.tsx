@@ -298,6 +298,7 @@ it("mantiene la búsqueda al cambiar de proyecto y actualiza el enlace de audito
 });
 
 const latest = {
+  supportsImprovementValidation: true,
   id: "a1",
   name: "Reservas",
   createdAt: "2026-12-11T12:00:00Z",
@@ -549,12 +550,14 @@ it("reserva la simulación a quien puede auditar y a mensajes identificados", ()
   me.mockReturnValue({ data: { role: "reader" } });
   const { rerender } = render(<ImprovementsView />);
   expect(simulateButton()).toBeNull();
+  expect(validateButton()).toBeNull();
   me.mockReturnValue({ data: { role: "owner" } });
   const report = structuredClone(latest.report);
   report.conversations[0].messageEvaluations[0].messageId = "";
   detail.mockReturnValue({ data: { ...latest, report } });
   rerender(<ImprovementsView />);
   expect(simulateButton()).toBeNull();
+  expect(validateButton()).toBeNull();
   expect(screen.getByText("Comparar antes y después")).toBeVisible();
 });
 
@@ -597,4 +600,240 @@ it("permite configurar la clave faltante y requiere un nuevo clic al regresar", 
   expect(await screen.findByText(simulated.proposed)).toBeVisible();
   expect(screen.queryByRole("alert")).toBeNull();
   expect(post).toHaveBeenCalledTimes(2);
+});
+
+const validateButton = () =>
+  screen.queryByRole("button", { name: "Validar mejora con DeepSeek" });
+const pass = {
+  verdict: "cumple",
+  reason: "Pide el dato.",
+  source: "proceso.json",
+  quote: "Solicitar talle.",
+};
+const fail = { ...pass, verdict: "falla", reason: "Confirmó sin talle." };
+const unknown = {
+  verdict: "sin_evidencia",
+  reason: "Falta política aplicable.",
+  source: null,
+  quote: null,
+};
+function validated(body: unknown, overrides = {}) {
+  return {
+    ...simulated,
+    ...(body as object),
+    sourceVersion: "a".repeat(64),
+    before: fail,
+    after: pass,
+    ...overrides,
+  };
+}
+
+function showValidation(count = 1) {
+  navigate("/improvements?project=p1");
+  withAudits();
+  const report = structuredClone(latest.report);
+  const turns = report.conversations[0].messageEvaluations;
+  turns.push({ ...turns[0] });
+  for (let i = 1; i < count; i++)
+    turns.push({ ...turns[0], messageId: "turn" + i });
+  detail.mockReturnValue({ data: { ...latest, report } });
+  const view = render(<ImprovementsView />);
+  fireEvent.click(validateButton()!);
+  const select = screen.getByLabelText("Turnos a validar");
+  expect(select).toHaveValue("1");
+  fireEvent.change(select, { target: { value: String(Math.min(count, 5)) } });
+  return {
+    ...view,
+    select,
+    start: screen.getByRole("button", { name: "Iniciar validación" }),
+  };
+}
+
+it("valida hasta cinco turnos únicos con confirmación y exporta la comparación simulada", async () => {
+  const outcomes = [
+    {},
+    { before: pass, after: fail },
+    { before: unknown },
+    { before: pass },
+    { after: fail },
+  ];
+  const post = vi
+    .spyOn(api, "post")
+    .mockImplementation(async (_, body) => validated(body, outcomes.shift()));
+  const { start, select } = showValidation(7);
+  expect(select.querySelectorAll("option")).toHaveLength(5);
+  expect(screen.getByText(/10 consultas/)).toBeVisible();
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.click(start);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Descargar informe" }),
+  );
+  expect(
+    screen.getByRole("button", { name: "Iniciar validación" }),
+  ).toHaveAccessibleDescription(
+    /primer turno.*nuevos cargos.*reemplaza este informe/,
+  );
+  expect(post).toHaveBeenCalledTimes(5);
+  expect(post.mock.calls[0]).toEqual([
+    "/api/v1/projects/p1/audits/a1/validate-improvement",
+    {
+      conversationId: "chat1",
+      messageId: "msg_123",
+      instruction: expect.stringContaining("reserva"),
+      criterion: expect.stringContaining("incompletos"),
+    },
+  ]);
+  expect(post.mock.calls[1][1]).toMatchObject({ messageId: "turn1" });
+  const doc = download.mock.calls[0][1];
+  for (const text of [
+    "Mejora",
+    "Retroceso",
+    "Sin evidencia",
+    "Sin cambio",
+    "2 de 4",
+    "50%",
+    "p1",
+    "a1",
+    "chat1",
+    "msg_123",
+    "turn4",
+    "proceso.json",
+    "Solicitar talle.",
+    simulated.original,
+    simulated.proposed,
+    "a".repeat(64),
+    "incompletos",
+    "reserva",
+  ])
+    expect(doc).toContain(text);
+  expect(doc).not.toContain("turn5");
+});
+
+it("detiene la secuencia después del turno en vuelo y conserva los resultados", async () => {
+  const post = vi
+    .spyOn(api, "post")
+    .mockImplementation(async (_, body) =>
+      validated(body, { before: unknown }),
+    );
+  const { start } = showValidation(3);
+  fireEvent.click(start);
+  expect(post).toHaveBeenCalledOnce();
+  expect(screen.getByRole("progressbar")).toBeVisible();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Detener después de este turno" }),
+  );
+  expect(await screen.findByText(/Validación detenida · 1 de 3/)).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Iniciar validación" }),
+  ).toHaveAccessibleDescription(
+    /primer turno.*nuevos cargos.*reemplaza este informe/,
+  );
+  expect(screen.getByText(/Original · Sin pares comparables/)).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Descargar informe" }),
+  ).toBeVisible();
+  expect(post).toHaveBeenCalledOnce();
+});
+
+it("corta los siguientes cargos al salir de la guía", async () => {
+  const post = vi
+    .spyOn(api, "post")
+    .mockImplementation(async (_, body) => validated(body));
+  const { start, unmount } = showValidation(3);
+  fireEvent.click(start);
+  unmount();
+  await vi.waitFor(() => expect(post).toHaveBeenCalledOnce());
+  await Promise.resolve();
+  expect(post).toHaveBeenCalledOnce();
+});
+
+it("descarta una versión diferente y no consume más turnos", async () => {
+  const post = vi
+    .spyOn(api, "post")
+    .mockImplementationOnce(async (_, body) => validated(body))
+    .mockImplementation(async (_, body) =>
+      validated(body, {
+        sourceVersion: "1".repeat(64),
+        proposed: "Otra política",
+      }),
+    );
+  fireEvent.click(showValidation(3).start);
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "versión de las fuentes",
+  );
+  expect(screen.getByText(/Error · 1/)).toBeVisible();
+  expect(screen.queryByText("Otra política")).toBeNull();
+  expect(post).toHaveBeenCalledTimes(2);
+  fireEvent.click(screen.getByRole("button", { name: "Descargar informe" }));
+  const doc = download.mock.calls[0][1];
+  expect(doc).toContain("turn1");
+  expect(doc).not.toContain("Otra política");
+});
+
+it.each([
+  { criterion: "Otro criterio" },
+  { messageId: "otro" },
+  { sourceVersion: "" },
+  { before: { ...pass, source: "desconocida" } },
+  { after: { ...fail, quote: null } },
+  {
+    sourceNames: ["proceso.json (parcial)"],
+    before: { ...fail, source: "proceso.json (parcial)" },
+    after: unknown,
+  },
+  { after: { ...unknown, source: "proceso.json" } },
+  { after: { ...pass, verdict: "desconocido" } },
+])(
+  "rechaza pares sin trazabilidad %# y evita reintentos",
+  async (overrides) => {
+    const post = vi
+      .spyOn(api, "post")
+      .mockImplementation(async (_, body) => validated(body, overrides));
+    fireEvent.click(showValidation(3).start);
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(screen.queryByText(simulated.proposed)).toBeNull();
+    expect(post).toHaveBeenCalledOnce();
+  },
+);
+
+it("muestra el error sin divulgar datos del proveedor ni reintentar", async () => {
+  const post = vi
+    .spyOn(api, "post")
+    .mockRejectedValue(new ApiError(504, "secreto"));
+  fireEvent.click(showValidation(3).start);
+  expect(await screen.findByRole("alert")).toHaveTextContent("demoró");
+  expect(screen.queryByText(/secreto/)).toBeNull();
+  expect(post).toHaveBeenCalledOnce();
+});
+
+it("mantiene solo la simulación manual con una API anterior", () => {
+  navigate("/improvements?project=p1");
+  withAudits();
+  detail.mockReturnValue({
+    data: { ...latest, supportsImprovementValidation: undefined },
+  });
+  render(<ImprovementsView />);
+  expect(validateButton()).toBeNull();
+  expect(simulateButton()).toBeVisible();
+});
+
+it("limpia la validación automática al cambiar de auditoría", async () => {
+  navigate("/improvements?project=p1&audit=a1");
+  withAudits();
+  const post = vi
+    .spyOn(api, "post")
+    .mockImplementation(async (_, body) => validated(body));
+  const { rerender } = render(<ImprovementsView />);
+  fireEvent.click(validateButton()!);
+  fireEvent.click(screen.getByRole("button", { name: "Iniciar validación" }));
+  expect(await screen.findByText(simulated.original)).toBeVisible();
+  navigate("/improvements?project=p1&audit=a2");
+  rerender(<ImprovementsView />);
+  expect(validateButton()).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByText(simulated.original)).toBeNull();
+  fireEvent.click(validateButton()!);
+  expect(
+    screen.queryByRole("button", { name: "Descargar informe" }),
+  ).toBeNull();
+  expect(post).toHaveBeenCalledOnce();
 });

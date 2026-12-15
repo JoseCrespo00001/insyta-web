@@ -21,6 +21,7 @@ import { triggerDownload } from "@/lib/projects/export";
 import { type AuditDto, useAudit, useAudits, useMe } from "@/lib/queries";
 import { canEditProject } from "@/lib/projects/permissions";
 import { Simulation } from "./simulation";
+import { Validation } from "./validation";
 import { Comparison } from "./comparison";
 import { buildGuide, type GuideSection } from "./guide";
 import { improvementsHref } from "./links";
@@ -80,7 +81,9 @@ function Finding({
   project,
   auditId,
   canSimulate,
+  supportsValidation,
 }: {
+  supportsValidation: boolean;
   canSimulate: boolean;
   section: GuideSection;
   project: string;
@@ -145,7 +148,17 @@ function Finding({
         />
       </div>
       {canSimulate && (
-        <Simulation project={project} auditId={auditId} section={section} />
+        <>
+          {supportsValidation && (
+            <Validation
+              key={section.test}
+              project={project}
+              auditId={auditId}
+              section={section}
+            />
+          )}
+          <Simulation project={project} auditId={auditId} section={section} />
+        </>
       )}
     </Card>
   );
@@ -217,6 +230,7 @@ function Document({
             <Finding
               key={index + section.title + section.prompt}
               canSimulate={canSimulate}
+              supportsValidation={data.supportsImprovementValidation === true}
               section={section}
               project={project}
               auditId={auditId}
