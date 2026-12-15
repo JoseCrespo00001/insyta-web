@@ -4,9 +4,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ProjectsView } from "./projects-view";
 import { ProjectDetailView } from "./[id]/project-detail-view";
 
-const { list, chats, audits, audit, clients, profile, remove } =
+const { list, chats, audits, audit, clients, profile, remove, me } =
   vi.hoisted(() => ({
     list: vi.fn(),
+    me: vi.fn(),
     chats: vi.fn(),
     audits: vi.fn(),
     audit: vi.fn(),
@@ -27,7 +28,7 @@ vi.mock("@/lib/queries", () => ({
   useDeleteConversation: () => ({}),
   useCreateProject: () => ({}),
   useDeleteProject: () => ({ mutate: remove }),
-  useMe: () => ({ data: { role: "owner" } }),
+  useMe: me,
 }));
 vi.mock("@/lib/queries/clients", () => ({
   useClients: clients,
@@ -57,6 +58,7 @@ const run = {
 };
 
 beforeEach(() => {
+  me.mockReturnValue({ data: { role: "owner" } });
   list.mockReturnValue({ data: projects });
   chats.mockReturnValue({ data: { items: [] } });
   audits.mockReturnValue({ data: [run] });
@@ -276,3 +278,28 @@ it("distingue una mala respuesta de un chat sin puntaje y abre el contacto filtr
   expect(screen.queryByRole("link", { name: "Abrir chat" })).toBeNull();
   expect(screen.getByRole("status")).toHaveTextContent("Sin coincidencias");
 });
+
+it("espera la identidad antes de permitir fijar en un proyecto", () => {
+  me.mockReturnValue({ isLoading: true });
+  show("conversaciones");
+  expect(screen.getByText("Cargando proyecto…")).toBeVisible();
+  expect(chats).not.toHaveBeenCalled();
+});
+
+it.each(["owner", "admin", "viewer", "reader"])(
+  "presenta las descargas del rol %s",
+  async (role) => {
+    me.mockReturnValue({ data: { role } });
+    clients.mockReturnValue({
+      data: [{ userKey: "c1", display: "Ana", conversations: 2 }],
+    });
+    show("clientes");
+    fireEvent.keyDown(screen.getByRole("button", { name: "Descargar" }), {
+      key: "Enter",
+    });
+    expect(await screen.findByRole("menuitem", { name: "Perfiles y métricas" })).toBeVisible();
+    const contacts = screen.queryByRole("menuitem", { name: "Nombres y teléfonos" });
+    if (role === "owner" || role === "admin") expect(contacts).toBeVisible();
+    else expect(contacts).toBeNull();
+  },
+);

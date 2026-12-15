@@ -12,6 +12,7 @@ import { AuditoriasTab } from "./sections/auditorias-tab";
 import { ClientesTab } from "./sections/clientes-tab";
 import { ConversacionesTab } from "./sections/conversaciones-tab";
 import { ResumenTab } from "./sections/resumen-tab";
+import { useConversationMarks } from "./use-conversation-marks";
 import { QueryError } from "@/components/shared/query-error";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -72,6 +73,35 @@ function sourceState(
 }
 
 export function ProjectDetailView({ projectId }: { projectId: string }) {
+  const { data: me, error, refetch } = useMe();
+  if (!me && error)
+    return <QueryError error={error} retry={() => void refetch()} />;
+  if (!me) return <p role="status">Cargando proyecto…</p>;
+  const canEdit = canEditProject(me?.role);
+  const scope =
+    me?.orgId && me.userId
+      ? [me.orgId, me.userId, projectId].map(encodeURIComponent).join(":")
+      : null;
+  // Reiniciar también cualquier borrador al cambiar de cuenta o permisos.
+  return (
+    <ProjectContent
+      key={JSON.stringify([scope, projectId, canEdit])}
+      projectId={projectId}
+      scope={scope}
+      canEdit={canEdit}
+    />
+  );
+}
+
+function ProjectContent({
+  projectId,
+  scope,
+  canEdit,
+}: {
+  projectId: string;
+  scope: string | null;
+  canEdit: boolean;
+}) {
   // Datos reales del proyecto desde el backend.
   const {
     data: projects,
@@ -107,7 +137,12 @@ export function ProjectDetailView({ projectId }: { projectId: string }) {
   );
   const conversations = chatRows ?? [];
   const audits = (auditsData ?? []) as unknown as Audit[];
-  const canEdit = canEditProject(useMe().data?.role);
+  const initialPins = useConversationMarks(scope, "pinned", chatRows);
+  const initialSelection = useConversationMarks(
+    canEdit ? scope : null,
+    "selected",
+    chatRows,
+  );
   const params = useSearchParams();
   const requestedTab = params.get("tab");
   const tab =
@@ -128,7 +163,8 @@ export function ProjectDetailView({ projectId }: { projectId: string }) {
   ) {
     const url = new URL(window.location.href);
     url.searchParams.set("tab", next);
-    if (auditId !== url.searchParams.get("audit")) url.searchParams.delete("reviewer");
+    if (auditId !== url.searchParams.get("audit"))
+      url.searchParams.delete("reviewer");
     if (auditId) url.searchParams.set("audit", auditId);
     else url.searchParams.delete("audit");
     if (view) url.searchParams.set("view", view);
@@ -155,9 +191,12 @@ export function ProjectDetailView({ projectId }: { projectId: string }) {
     if (!convData) return;
     const items = convData.items as ConvSummary[];
     setConversations((rows) => {
-      const prev = rows ?? [];
-      const sel = new Set(prev.filter((c) => c.selected).map((c) => c.id));
-      const pin = new Set(prev.filter((c) => c.pinned).map((c) => c.id));
+      const sel = rows
+        ? new Set(rows.filter((c) => c.selected).map((c) => c.id))
+        : initialSelection;
+      const pin = rows
+        ? new Set(rows.filter((c) => c.pinned).map((c) => c.id))
+        : initialPins;
       return items.map((c) => ({
         ...makeConversationStub({
           id: c.public_id,
@@ -177,7 +216,7 @@ export function ProjectDetailView({ projectId }: { projectId: string }) {
         pinned: pin.has(c.public_id),
       }));
     });
-  }, [convData]);
+  }, [convData, initialSelection, initialPins]);
 
   function toggleConversation(id: string) {
     setConversations(
@@ -484,7 +523,7 @@ export function ProjectDetailView({ projectId }: { projectId: string }) {
       </TabsContent>
 
       <TabsContent value="clientes" className={panel}>
-        <ClientesTab projectId={projectId} />
+        <ClientesTab projectId={projectId} scope={scope} />
       </TabsContent>
     </Tabs>
   );

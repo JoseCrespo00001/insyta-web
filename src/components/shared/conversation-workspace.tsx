@@ -505,7 +505,9 @@ export function ConversationWorkspace({
               variant={conversation.pinned ? "secondary" : "outline"}
               size="icon"
               aria-label={conversation.pinned ? "Desfijar" : "Fijar"}
-              title={conversation.pinned ? "Desfijar" : "Fijar en esta sesión"}
+              title={
+                conversation.pinned ? "Desfijar" : "Fijar en este navegador"
+              }
               aria-pressed={conversation.pinned}
               onClick={() => onTogglePin(conversation.id)}
             >

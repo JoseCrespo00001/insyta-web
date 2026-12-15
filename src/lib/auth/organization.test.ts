@@ -5,6 +5,7 @@ import { loginDestination } from "./login-destination";
 import {
   downloadAuditServerCsv,
   downloadClientsCsv,
+  downloadContactsCsv,
 } from "@/lib/projects/export";
 
 const { getSession } = vi.hoisted(() => ({ getSession: vi.fn() }));
@@ -50,7 +51,7 @@ it("recarga al cambiar, separa la selección por identidad y excluye bootstrap y
   expect(await authHeader()).toEqual(bearer);
 });
 
-it("reutiliza la organización activa en las dos descargas", async () => {
+it("reutiliza la organización activa en todas las descargas", async () => {
   const fetch = vi.fn().mockResolvedValue({ ok: false });
   vi.stubGlobal("window", { location: { replace: vi.fn() } });
   vi.stubGlobal("fetch", fetch);
@@ -58,13 +59,25 @@ it("reutiliza la organización activa en las dos descargas", async () => {
   await switchOrganization("org-a");
   await expect(downloadClientsCsv("project")).rejects.toThrow();
   await expect(downloadAuditServerCsv("audit")).rejects.toThrow();
+  await expect(downloadContactsCsv("project", "names")).rejects.toThrow();
   for (const [, options] of fetch.mock.calls)
     expect(options.headers["X-Insyta-Org"]).toBe("org-a");
-  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(fetch).toHaveBeenCalledTimes(3);
 });
 
 it("solo permite el retorno a invitación sin token ni parámetros", () => {
   expect(loginDestination("/invitacion")).toBe("/invitacion");
   expect(loginDestination("/invitacion#token=x")).toBe("/dashboard");
   expect(loginDestination("/invitacion?token=x")).toBe("/dashboard");
+});
+
+it("distingue una exportación vacía de un error de descarga", async () => {
+  const fetch = vi.fn().mockResolvedValue({ ok: true, status: 204 });
+  vi.stubGlobal("fetch", fetch);
+  session("a");
+  await expect(downloadContactsCsv("proyecto", "phones")).resolves.toBe(false);
+  expect(fetch).toHaveBeenCalledWith(
+    expect.stringContaining("/projects/proyecto/clients/contacts.csv?fields=phones"),
+    expect.objectContaining({ cache: "no-store" }),
+  );
 });

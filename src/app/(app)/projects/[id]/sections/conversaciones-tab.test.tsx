@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api";
 import { makeConversationStub } from "@/lib/projects/empty";
@@ -130,6 +130,8 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  localStorage.clear();
+  sessionStorage.clear();
   run.mockClear();
   window.history.replaceState(null, "", "/");
 });
@@ -144,7 +146,9 @@ async function openProject(tab?: string) {
     params: Promise.resolve({ id: "p" }),
   });
   const client = new QueryClient();
-  render(<QueryClientProvider client={client}>{page}</QueryClientProvider>);
+  return render(
+    <QueryClientProvider client={client}>{page}</QueryClientProvider>,
+  );
 }
 
 it.each([
@@ -172,6 +176,139 @@ it("normaliza un enlace retirado y conserva el resto de la consulta", async () =
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const openFirst = () =>
   fireEvent.click(button(/^Abrir conversación de Persona 0\b/));
+
+const mark = (i: number) =>
+  screen.getByRole("checkbox", { name: "Seleccionar Persona " + i });
+
+it("restaura las fijaciones y la selección tras recargar el chat sin guardar datos del contacto", async () => {
+  const first = await openProject("conversaciones");
+  fireEvent.click(mark(8));
+  fireEvent.change(screen.getByLabelText(/Buscar por contacto/), {
+    target: { value: "Reembolso" },
+  });
+  openFirst();
+  fireEvent.click(button("Fijar"));
+  expect(location.search).toBe("?tab=conversaciones&chat=c0");
+  expect(Object.values(localStorage)).toEqual([JSON.stringify(["c0"])]);
+  expect(Object.values(sessionStorage)).toEqual([JSON.stringify(["c8"])]);
+  first.unmount();
+  const second = await openProject("conversaciones&chat=c0");
+  expect(button("Desfijar")).toBeVisible();
+  fireEvent.click(button("Volver a conversaciones"));
+  expect(button("Desfijar Persona 0")).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByLabelText(/Buscar por contacto/)).toHaveValue("");
+  expect(mark(8)).toBeChecked();
+  expect(button("Auditar (1)")).toBeEnabled();
+  second.unmount();
+  sessionStorage.clear();
+  await openProject();
+  expect(mark(8)).not.toBeChecked();
+  fireEvent.click(button("Desfijar Persona 0"));
+  expect(localStorage.length).toBe(0);
+  expect(run).not.toHaveBeenCalled();
+});
+
+it("combina las fijaciones de dos pestañas abiertas sin recuperar las que quitó la otra", async () => {
+  const first = await openProject();
+  const second = await openProject();
+  const toggle = (tab: typeof first, name: string) =>
+    fireEvent.click(within(tab.container).getByRole("button", { name }));
+  toggle(first, "Fijar Persona 0");
+  toggle(second, "Fijar Persona 8");
+  first.unmount();
+  second.unmount();
+  const reloaded = await openProject();
+  expect(button("Desfijar Persona 0")).toBeVisible();
+  expect(button("Desfijar Persona 8")).toBeVisible();
+  const other = await openProject();
+  toggle(reloaded, "Desfijar Persona 0");
+  toggle(other, "Fijar Persona 4");
+  reloaded.unmount();
+  other.unmount();
+  await openProject();
+  expect(button("Fijar Persona 0")).toBeVisible();
+  expect(button("Desfijar Persona 8")).toBeVisible();
+  expect(button("Desfijar Persona 4")).toBeVisible();
+});
+
+it("descarta IDs ausentes, tolera datos corruptos y limpia la selección visible", async () => {
+  const first = await openProject();
+  fireEvent.click(mark(0));
+  fireEvent.click(button("Fijar Persona 0"));
+  first.unmount();
+  localStorage.setItem(localStorage.key(0)!, "{");
+  sessionStorage.setItem(
+    sessionStorage.key(0)!,
+    JSON.stringify(["c8", "ajena", 42]),
+  );
+  await openProject();
+  expect(button("Fijar Persona 0")).toBeVisible();
+  expect(mark(8)).toBeChecked();
+  expect(Object.values(sessionStorage)).toEqual([JSON.stringify(["c8"])]);
+  fireEvent.click(button("Seleccionar visibles"));
+  expect(button("Auditar (30)")).toBeEnabled();
+  fireEvent.click(button("Quitar selección visible"));
+  expect(sessionStorage.length).toBe(0);
+  expect(run).not.toHaveBeenCalled();
+});
+
+it("aísla las marcas al cambiar de cuenta, organización, proyecto o permisos", () => {
+  const client = new QueryClient();
+  const project = (id = "p") => (
+    <QueryClientProvider client={client}>
+      <ProjectDetailView projectId={id} />
+    </QueryClientProvider>
+  );
+  const { rerender } = render(project());
+  fireEvent.click(mark(8));
+  fireEvent.click(button("Fijar Persona 8"));
+  rerender(project("otro"));
+  expect(mark(8)).not.toBeChecked();
+  expect(button("Fijar Persona 8")).toBeVisible();
+  for (const [userId, orgId] of [
+    ["bruno", "sur"],
+    ["ana", "norte"],
+  ]) {
+    me.mockReturnValue({ data: { userId, orgId, role: "owner" } });
+    rerender(project());
+    expect(mark(8)).not.toBeChecked();
+    expect(button("Fijar Persona 8")).toBeVisible();
+  }
+  me.mockReturnValue({
+    data: { userId: "bruno", orgId: "norte", role: "reader" },
+  });
+  rerender(project());
+  expect(button("Desfijar Persona 8")).toBeVisible();
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Auditar/ })).toBeNull();
+  me.mockReturnValue({
+    data: { userId: "bruno", orgId: "norte", role: "owner" },
+  });
+  rerender(project());
+  expect(mark(8)).toBeChecked();
+  fireEvent.click(button("Auditar (1)"));
+  me.mockReturnValue({
+    data: { userId: "ana", orgId: "norte", role: "owner" },
+  });
+  rerender(project());
+  expect(screen.queryByText("Nueva auditoría")).toBeNull();
+  expect(mark(8)).not.toBeChecked();
+  expect(run).not.toHaveBeenCalled();
+});
+
+it("permite seleccionar y fijar en memoria si el navegador bloquea ambos almacenamientos", async () => {
+  for (const name of ["localStorage", "sessionStorage"] as const) {
+    vi.spyOn(window, name, "get").mockImplementation(() => {
+      throw new DOMException("Bloqueado", "SecurityError");
+    });
+  }
+  await openProject();
+  fireEvent.click(mark(0));
+  fireEvent.click(button("Fijar Persona 0"));
+  expect(mark(0)).toBeChecked();
+  expect(button("Desfijar Persona 0")).toBeVisible();
+  expect(button("Auditar (1)")).toBeEnabled();
+});
 
 it("separa el hallazgo, la gravedad y la fuente del mensaje sin alterar la nota", async () => {
   await openProject("conversaciones");

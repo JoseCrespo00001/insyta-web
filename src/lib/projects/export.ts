@@ -39,12 +39,32 @@ export async function downloadClientsCsv(projectId: string) {
   triggerDownload(`clientes_${projectId}.csv`, text, "text/csv");
 }
 
+export type ContactFields = "names" | "phones" | "both";
+
+export async function downloadContactsCsv(projectId: string, fields: ContactFields) {
+  const res = await fetch(
+    `${API_URL}/api/v1/projects/${encodeURIComponent(projectId)}/clients/contacts.csv?fields=${fields}`,
+    { headers: await authHeader(), cache: "no-store" },
+  );
+  if (res.status === 204) return false;
+  if (!res.ok || !res.headers.get("content-type")?.startsWith("text/csv"))
+    throw new Error("No se pudieron descargar los contactos");
+  const names = { names: "nombres", phones: "telefonos", both: "contactos" };
+  // Conservá el BOM del CSV original para que Excel reconozca las tildes.
+  const blob = await res.blob();
+  saveBlob(`${names[fields]}_${projectId}.csv`, blob);
+  return true;
+}
+
 export function triggerDownload(
   filename: string,
   content: string,
   mime: string,
 ) {
-  const blob = new Blob([content], { type: mime });
+  saveBlob(filename, new Blob([content], { type: mime }));
+}
+
+function saveBlob(filename: string, blob: Blob) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

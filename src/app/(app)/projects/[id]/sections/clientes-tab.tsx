@@ -2,7 +2,18 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowUpRight, Clock, Download, Search } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  ChevronDown,
+  Clock,
+  ContactRound,
+  Download,
+  FileSpreadsheet,
+  Phone,
+  Search,
+  UsersRound,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { QueryError } from "@/components/shared/query-error";
@@ -10,7 +21,20 @@ import { ScoreBadge } from "@/components/shared/score-badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { downloadClientsCsv } from "@/lib/projects/export";
+import {
+  downloadClientsCsv,
+  downloadContactsCsv,
+  type ContactFields,
+} from "@/lib/projects/export";
+import { useMe } from "@/lib/queries";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   type ClientSummary,
   type ClientProfile,
@@ -180,17 +204,151 @@ function ProfileView({
   );
 }
 
-export function ClientesTab({ projectId }: { projectId: string }) {
+const contactOptions = [
+  { fields: "both", label: "Nombres y teléfonos", icon: ContactRound },
+  { fields: "names", label: "Solo nombres", icon: UsersRound },
+  { fields: "phones", label: "Solo teléfonos", icon: Phone },
+] as const;
+
+function ClientDownload({
+  projectId,
+  canExportContacts,
+}: {
+  projectId: string;
+  canExportContacts: boolean;
+}) {
+  const [downloading, setDownloading] = React.useState(false);
+  const [notice, setNotice] = React.useState("");
+  async function download(fields?: ContactFields) {
+    setNotice("");
+    setDownloading(true);
+    try {
+      if (!fields) {
+        await downloadClientsCsv(projectId);
+      } else if (!(await downloadContactsCsv(projectId, fields))) {
+        setNotice(
+          fields === "phones"
+            ? "No hay teléfonos registrados. Para chats nuevos, incluí la columna contact_phone en el CSV."
+            : fields === "names"
+              ? "No hay nombres registrados en este proyecto."
+              : "No hay nombres ni teléfonos registrados en este proyecto.",
+        );
+      }
+    } catch {
+      toast.error("No se pudo descargar el archivo. Volvé a intentarlo.");
+    } finally {
+      setDownloading(false);
+    }
+  }
+  const itemStyle =
+    "min-h-11 cursor-pointer gap-3 rounded-2xl px-3 font-semibold focus:bg-[#d9d6ff] focus:text-[#18211b]";
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="outline"
+            size="pill"
+            className="px-4"
+            disabled={downloading}
+          >
+            <Download aria-hidden />
+            {downloading ? "Descargando…" : "Descargar"}
+            <ChevronDown aria-hidden />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          collisionPadding={12}
+          className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-[min(18rem,calc(100vw-24px))] overflow-y-auto rounded-3xl border-[#cfd6cf] bg-[#f6f7f1] p-2 text-[#18211b] shadow-xl dark:border-[#414d44] dark:bg-[#212923] dark:text-[#f6f7f1]"
+        >
+          <DropdownMenuLabel className="px-3 text-xs opacity-80">
+            Todo el proyecto · CSV
+          </DropdownMenuLabel>
+          {canExportContacts && (
+            <>
+              {contactOptions.map(({ fields, label, icon: Icon }) => (
+                <DropdownMenuItem
+                  key={fields}
+                  className={itemStyle}
+                  onSelect={() => void download(fields)}
+                >
+                  <Icon aria-hidden />
+                  {label}
+                </DropdownMenuItem>
+              ))}
+              <p className="px-3 py-1 text-xs leading-5 opacity-80">
+                Solo se incluyen datos de contacto disponibles.
+              </p>
+              <DropdownMenuSeparator />
+            </>
+          )}
+          <DropdownMenuItem
+            className={itemStyle}
+            onSelect={() => void download()}
+          >
+            <FileSpreadsheet aria-hidden />
+            Perfiles y métricas
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {notice && (
+        <p
+          role="status"
+          className="basis-full rounded-2xl bg-secondary p-3 text-sm text-secondary-foreground"
+        >
+          {notice}
+        </p>
+      )}
+    </>
+  );
+}
+
+export function ClientesTab({
+  projectId,
+  scope,
+}: {
+  projectId: string;
+  scope: string | null;
+}) {
   const {
     data: clients = [],
     isLoading,
     error,
     refetch,
   } = useClients(projectId);
-  const [selected, setSelected] = React.useState<string | null>(null);
+  const storageKey = scope && `insyta:clientes:${scope}`;
+  const [saved] = React.useState(() => {
+    try {
+      const state =
+        storageKey && JSON.parse(sessionStorage.getItem(storageKey) ?? "null");
+      return {
+        selected:
+          typeof state?.selected === "string"
+            ? (state.selected as string)
+            : null,
+        priority: state?.priority === true,
+        detail: state?.detail === true,
+      };
+    } catch {
+      return { selected: null, priority: false, detail: false };
+    }
+  });
+  const [selected, setSelected] = React.useState<string | null>(saved.selected);
   const [query, setQuery] = React.useState("");
-  const [priority, setPriority] = React.useState(false);
-  const [detail, setDetail] = React.useState(false);
+  const [priority, setPriority] = React.useState(saved.priority);
+  const [detail, setDetail] = React.useState(saved.detail);
+  React.useEffect(() => {
+    if (!storageKey) return;
+    try {
+      sessionStorage.setItem(
+        storageKey,
+        JSON.stringify({ selected, priority, detail }),
+      );
+    } catch {
+      // Sin almacenamiento, los filtros siguen funcionando en memoria.
+    }
+  }, [storageKey, selected, priority, detail]);
   const search = React.useRef<HTMLInputElement>(null);
   const back = React.useRef<HTMLButtonElement>(null);
   const list = React.useRef<HTMLDivElement>(null);
@@ -209,17 +367,8 @@ export function ClientesTab({ projectId }: { projectId: string }) {
     error: profileError,
     refetch: reloadProfile,
   } = useClient(projectId, active);
-  const [downloading, setDownloading] = React.useState(false);
-  async function handleDownload() {
-    setDownloading(true);
-    try {
-      await downloadClientsCsv(projectId);
-    } catch {
-      toast.error("No se pudo exportar el CSV de clientes");
-    } finally {
-      setDownloading(false);
-    }
-  }
+  const { data: me } = useMe();
+  const canExportContacts = me?.role === "owner" || me?.role === "admin";
   if (error) return <QueryError error={error} retry={() => void refetch()} />;
   if (isLoading) return <p role="status">Cargando clientes…</p>;
   if (!clients.length)
@@ -243,17 +392,10 @@ export function ClientesTab({ projectId }: { projectId: string }) {
               {clients.length}
             </span>
           </h2>
-          <Button
-            variant="outline"
-            size="pill"
-            className="px-4"
-            aria-label="Descargar CSV de todos los clientes"
-            onClick={handleDownload}
-            disabled={downloading}
-          >
-            <Download aria-hidden />
-            {downloading ? "Descargando…" : "CSV"}
-          </Button>
+          <ClientDownload
+            projectId={projectId}
+            canExportContacts={canExportContacts}
+          />
         </div>
         <div className="relative">
           <Search aria-hidden className="absolute left-4 top-3.5 size-4" />

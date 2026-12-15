@@ -658,7 +658,7 @@ export function ConversacionesTab({
                             aria-label={`${c.pinned ? "Desfijar" : "Fijar"} ${c.contactName}`}
                             aria-pressed={c.pinned}
                             title={
-                              c.pinned ? "Desfijar" : "Fijar en esta sesión"
+                              c.pinned ? "Desfijar" : "Fijar en este navegador"
                             }
                           >
                             <Pin
