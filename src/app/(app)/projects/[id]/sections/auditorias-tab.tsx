@@ -142,6 +142,7 @@ export function AuditoriasTab({
               viewing.status !== "running" &&
               viewing.status !== "failed" && (
                 <ReportActions
+                  projectId={projectId}
                   audit={{ ...viewing, provider, report: viewingReport }}
                 />
               )}

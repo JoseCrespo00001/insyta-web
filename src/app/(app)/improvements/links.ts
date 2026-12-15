@@ -5,8 +5,14 @@ function filters(project: string, query: string) {
   return params;
 }
 
-export function improvementsHref(project = "", query = "") {
-  const params = filters(project, query).toString();
+export function improvementsHref(
+  project = "",
+  query = "",
+  audits: string[] = [],
+) {
+  const search = filters(project, query);
+  for (const id of audits) search.append("audit", id);
+  const params = search.toString();
   return params ? `/improvements?${params}` : "/improvements";
 }
 

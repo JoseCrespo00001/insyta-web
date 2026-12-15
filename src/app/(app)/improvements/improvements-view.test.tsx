@@ -23,8 +23,11 @@ const improvements = ["Ingreso", "Devolución"].map((title, i) => ({
   status: i ? "applied" : "pending",
   conversations: [{ id: "chat" + i, contactName: "Cliente " + i }],
 }));
-const { byProject, update, me } = vi.hoisted(() => ({
+const { byProject, update, me, audits, detail, download } = vi.hoisted(() => ({
   byProject: vi.fn(),
+  audits: vi.fn(),
+  detail: vi.fn(),
+  download: vi.fn(),
   update: vi.fn(),
   me: vi.fn(),
 }));
@@ -32,7 +35,10 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({}),
   useSearchParams: () => new URLSearchParams(location.search),
 }));
+vi.mock("@/lib/projects/export", () => ({ triggerDownload: download }));
 vi.mock("@/lib/queries", () => ({
+  useAudits: audits,
+  useAudit: detail,
   useMe: me,
   useDashboard: () => ({
     data: {
@@ -52,10 +58,12 @@ vi.mock("@/lib/queries", () => ({
   useUpdateImprovement: update,
 }));
 beforeEach(() => {
+  audits.mockReturnValue({ data: [] });
   me.mockReturnValue({ data: { role: "owner" } });
   update.mockReturnValue({ mutate: vi.fn() });
 });
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.resetAllMocks();
   window.history.replaceState(null, "", "/");
@@ -287,4 +295,191 @@ it("mantiene la búsqueda al cambiar de proyecto y actualiza el enlace de audito
     "href",
     "/projects/p2?tab=auditorias",
   );
+});
+
+const latest = {
+  id: "a1",
+  name: "Reservas",
+  createdAt: "2026-12-11T12:00:00Z",
+  status: "active",
+  provider: "deepseek",
+  evaluatedCount: 1,
+  conversationCount: 1,
+  report: {
+    conversations: [
+      {
+        id: "chat1",
+        score: 33,
+        evaluation: { evaluatedAt: "2026-12-11T12:01:00Z" },
+        messageEvaluations: [
+          {
+            messageId: "msg_123",
+            issueType: "error_politica",
+            issueSubtype: "reserva_sin_datos",
+            note: "Se confirmó la reserva sin preguntar el talle.",
+            label: "error",
+            severity: "alta",
+          },
+        ],
+      },
+    ],
+    suggestions: [],
+  },
+};
+function withAudits() {
+  byProject.mockReturnValue({ data: [] });
+  audits.mockReturnValue({
+    data: [
+      { ...latest, id: "fallida", status: "failed" },
+      { ...latest, id: "corriendo", status: "running" },
+      latest,
+      {
+        ...latest,
+        id: "a2",
+        createdAt: "2026-12-10T12:00:00Z",
+        name: "Anterior",
+      },
+    ],
+  });
+  detail.mockImplementation((id) => ({ data: { ...latest, id } }));
+}
+
+it("ofrece la guía aun sin sugerencias guardadas y copia solo la instrucción", async () => {
+  navigate("/improvements?project=p1");
+  withAudits();
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  render(<ImprovementsView />);
+  expect(screen.getByLabelText("Auditoría de la guía")).toHaveValue("a1");
+  expect(detail).toHaveBeenCalledWith("a1");
+  expect(screen.getByRole("link", { name: "Ver informe" })).toHaveAttribute(
+    "href",
+    "/projects/p1?tab=auditorias&audit=a1",
+  );
+  expect(
+    screen.getByRole("link", { name: /Ver conversación/ }),
+  ).toHaveAttribute("href", "/projects/p1?tab=conversaciones&chat=chat1");
+  expect(screen.getByText(/msg_123/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Copiar prompt" }));
+  expect(await screen.findByText("Copiado")).toBeVisible();
+  const prompt = writeText.mock.calls[0][0];
+  expect(prompt).toMatch(/reserva/i);
+  expect(prompt).not.toContain("msg_123");
+  fireEvent.click(screen.getByRole("button", { name: "Descargar guía" }));
+  expect(download).toHaveBeenCalledWith(
+    "prompts-a1.txt",
+    expect.stringContaining(prompt),
+    "text/plain;charset=utf-8",
+  );
+  expect(
+    screen.queryByRole("button", { name: "Marcar como aplicada" }),
+  ).toBeNull();
+});
+
+it("ofrece selección manual si Safari bloquea el portapapeles", async () => {
+  navigate("/improvements?project=p1");
+  withAudits();
+  vi.stubGlobal("navigator", {
+    clipboard: { writeText: vi.fn().mockRejectedValue(new Error()) },
+  });
+  render(<ImprovementsView />);
+  fireEvent.click(screen.getByRole("button", { name: "Copiar prompt" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/manualmente/);
+  expect(window.getSelection()?.toString()).toMatch(/reserva/i);
+  expect(screen.queryByText("Copiado")).toBeNull();
+});
+
+it.each([
+  "audit=ajena",
+  "audit=a1&audit=a1",
+  "audit=corriendo",
+  "audit=fallida",
+])(
+  "valida la auditoría contra el proyecto antes de pedir el detalle (%s)",
+  (params) => {
+    navigate("/improvements?project=p1&" + params);
+    withAudits();
+    render(<ImprovementsView />);
+    expect(screen.getByRole("alert")).toHaveTextContent(/auditoría/i);
+    expect(detail).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Descargar guía" })).toBeNull();
+  },
+);
+
+it("preserva la selección y su búsqueda, limpia la auditoría al cambiar de proyecto", () => {
+  navigate("/improvements?project=p1&q=ingreso");
+  withAudits();
+  byProject.mockReturnValue({ data: improvements });
+  const { rerender } = render(<ImprovementsView />);
+  fireEvent.change(screen.getByLabelText("Auditoría de la guía"), {
+    target: { value: "a2" },
+  });
+  rerender(<ImprovementsView />);
+  expect(location.search).toBe("?project=p1&q=ingreso&audit=a2");
+  expect(detail).toHaveBeenLastCalledWith("a2");
+  fireEvent.change(screen.getByLabelText("Buscar mejora"), {
+    target: { value: "nada" },
+  });
+  expect(location.search).toBe("?project=p1&q=nada&audit=a2");
+  fireEvent.change(screen.getByLabelText("Filtrar por proyecto"), {
+    target: { value: "p2" },
+  });
+  expect(location.search).toBe("?project=p2&q=nada");
+});
+
+it("no muestra un documento ajeno, incompleto o sin instrucciones", () => {
+  navigate("/improvements?project=p1&audit=a1");
+  withAudits();
+  detail.mockReturnValueOnce({ isLoading: true });
+  const { rerender } = render(<ImprovementsView />);
+  expect(screen.getByRole("status")).toHaveTextContent("Preparando la guía");
+  for (const data of [
+    { ...latest, id: "ajena" },
+    { ...latest, status: "running" },
+  ]) {
+    detail.mockReturnValueOnce({ data });
+    rerender(<ImprovementsView />);
+    expect(screen.getByRole("alert")).toHaveTextContent("no está disponible");
+    expect(screen.queryByRole("button", { name: "Copiar prompt" })).toBeNull();
+  }
+  const retry = vi.fn();
+  detail.mockReturnValueOnce({ error: new ApiError(503, ""), refetch: retry });
+  rerender(<ImprovementsView />);
+  fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+  expect(retry).toHaveBeenCalledOnce();
+  detail.mockReturnValueOnce({
+    data: { ...latest, report: { suggestions: [], conversations: [] } },
+  });
+  rerender(<ImprovementsView />);
+  expect(screen.getByText(/no tiene suficiente evidencia/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Descargar guía" })).toBeNull();
+});
+
+it("desmonta el ensayo al cambiar de auditoría", () => {
+  navigate("/improvements?project=p1&audit=a1");
+  withAudits();
+  const { rerender } = render(<ImprovementsView />);
+  fireEvent.click(screen.getByText("Comparar antes y después"));
+  fireEvent.change(screen.getByLabelText("Antes"), {
+    target: { value: "Prueba anterior" },
+  });
+  fireEvent.change(screen.getByLabelText("Auditoría de la guía"), {
+    target: { value: "a2" },
+  });
+  rerender(<ImprovementsView />);
+  expect(screen.getByLabelText("Antes")).toHaveValue("");
+});
+
+it("mantiene el ensayo en curso si termina otra auditoría durante el sondeo", () => {
+  navigate("/improvements?project=p1");
+  withAudits();
+  const { rerender } = render(<ImprovementsView />);
+  fireEvent.click(screen.getByText("Comparar antes y después"));
+  fireEvent.change(screen.getByLabelText("Antes"), {
+    target: { value: "Respuesta original" },
+  });
+  audits.mockReturnValue({ data: [{ ...latest, id: "terminada" }, latest] });
+  rerender(<ImprovementsView />);
+  expect(screen.getByLabelText("Auditoría de la guía")).toHaveValue("a1");
+  expect(screen.getByLabelText("Antes")).toHaveValue("Respuesta original");
 });

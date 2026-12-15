@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { improvementsHref } from "../../../improvements/links";
 import { BookOpen, Download, FileJson, Sheet as SheetIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,11 +15,22 @@ import type { Audit } from "@/lib/projects/types";
 
 import { downloadGuide, guideChats } from "./coaching";
 
-export function ReportActions({ audit }: { audit: Audit }) {
+export function ReportActions({
+  audit,
+  projectId,
+}: {
+  audit: Audit;
+  projectId: string;
+}) {
   const suggestions = audit.report.suggestions ?? [];
   const chats = guideChats(audit.report.conversations ?? []);
   return (
     <div className="flex flex-wrap items-center gap-2">
+      <Button asChild variant="outline" size="sm">
+        <Link href={improvementsHref(projectId, "", [audit.id])}>
+          <BookOpen aria-hidden /> Ver prompts
+        </Link>
+      </Button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="outline" size="sm">

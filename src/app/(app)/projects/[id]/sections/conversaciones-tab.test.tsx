@@ -806,6 +806,10 @@ it("abre la evidencia de compra de la corrida en el mensaje exacto", async () =>
     },
   });
   await openProject("auditorias&audit=a1");
+  expect(screen.getByRole("link", { name: "Ver prompts" })).toHaveAttribute(
+    "href",
+    "/improvements?project=p&audit=a1",
+  );
   fireEvent.click(button("Compra pendiente"));
   expect(
     screen.getByText("Mensaje de respaldo de esta auditoría."),

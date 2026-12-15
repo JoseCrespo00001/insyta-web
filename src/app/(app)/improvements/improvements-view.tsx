@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 import {
-  ArrowRight,
   ArrowUpRight,
   Check,
   ChevronDown,
@@ -26,6 +25,7 @@ import {
   useProjectImprovements,
   useUpdateImprovement,
 } from "@/lib/queries";
+import { ProjectGuide } from "./project-guide";
 import { improvementsHref, projectLabel } from "./links";
 
 const normalize = (text: string) =>
@@ -127,7 +127,11 @@ function ProjectImprovements({ project }: { project: string }) {
     : improvements;
   function search(value: string) {
     setQuery(value);
-    window.history.replaceState(null, "", improvementsHref(project, value));
+    window.history.replaceState(
+      null,
+      "",
+      improvementsHref(project, value, params.getAll("audit")),
+    );
   }
   function reset() {
     search("");
@@ -136,26 +140,14 @@ function ProjectImprovements({ project }: { project: string }) {
 
   if (error) return <QueryError error={error} retry={() => void refetch()} />;
   if (isLoading) return <p role="status">Cargando mejoras…</p>;
-  if (!improvements.length)
-    return (
-      <Card className="flex flex-col items-center gap-3 px-5 py-12 text-center">
-        <Sparkles aria-hidden className="size-8 text-brand-text" />
-        <h2 className="text-xl font-bold">Todavía no hay mejoras</h2>
-        <p className="text-sm text-muted-foreground">
-          Las sugerencias de las auditorías del proyecto aparecerán acá.
-        </p>
-        <Button asChild size="pill">
-          <Link
-            href={`/projects/${encodeURIComponent(project)}?tab=auditorias`}
-          >
-            Ver auditorías <ArrowRight aria-hidden />
-          </Link>
-        </Button>
-      </Card>
-    );
+  if (!improvements.length) return null;
 
   return (
-    <>
+    <section
+      aria-label="Sugerencias de todas las auditorías"
+      className="space-y-3 border-t pt-4"
+    >
+      <p className="text-lg font-bold">Sugerencias del proyecto</p>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="relative w-full sm:max-w-sm">
           <Search
@@ -199,20 +191,18 @@ function ProjectImprovements({ project }: { project: string }) {
           </Button>
         </Card>
       ) : (
-        <div className="min-h-0 overflow-y-auto p-1.5 -m-1.5">
-          <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {matches.map((improvement) => (
-              <ImprovementCard
-                key={improvement.id}
-                improvement={improvement}
-                canEdit={canEdit}
-                project={project}
-              />
-            ))}
-          </div>
+        <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {matches.map((improvement) => (
+            <ImprovementCard
+              key={improvement.id}
+              improvement={improvement}
+              canEdit={canEdit}
+              project={project}
+            />
+          ))}
         </div>
       )}
-    </>
+    </section>
   );
 }
 
@@ -247,7 +237,10 @@ export function ImprovementsView() {
               window.history.replaceState(
                 null,
                 "",
-                improvementsHref(event.target.value, params.get("q") ?? ""),
+                improvementsHref(
+                  event.target.value,
+                  new URLSearchParams(window.location.search).get("q") ?? "",
+                ),
               )
             }
           >
@@ -283,10 +276,16 @@ export function ImprovementsView() {
       ) : isLoading ? (
         <p role="status">Cargando proyectos…</p>
       ) : selected ? (
-        <ProjectImprovements
+        <div
           key={selected.publicId}
-          project={selected.publicId}
-        />
+          className="min-h-0 space-y-5 p-1.5 -m-1.5 lg:overflow-y-auto"
+        >
+          <ProjectGuide
+            project={selected.publicId}
+            name={projectLabel(selected, projects)}
+          />
+          <ProjectImprovements project={selected.publicId} />
+        </div>
       ) : unavailable ? (
         <Card
           role="alert"
@@ -306,6 +305,10 @@ export function ImprovementsView() {
         </Card>
       ) : (
         <div className="min-h-0 overflow-y-auto p-1.5 -m-1.5">
+          <p className="mb-4 text-sm text-muted-foreground">
+            Elegí un proyecto para revisar los hallazgos, copiar instrucciones y
+            comparar las respuestas del agente.
+          </p>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
             {projects.map((project) => (
               <Link
@@ -329,7 +332,7 @@ export function ImprovementsView() {
                     {projectLabel(project, projects)}
                   </h2>
                   <span className="mt-auto flex items-center justify-between gap-2 border-t pt-3 text-sm font-bold">
-                    Revisar mejoras
+                    Revisar mejoras y guía
                     <span className="grid size-9 place-items-center rounded-full bg-primary text-primary-foreground group-hover:bg-brand-ink group-hover:text-primary">
                       <ArrowUpRight aria-hidden className="size-4" />
                     </span>
