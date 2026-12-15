@@ -73,3 +73,20 @@ export function conversationChannel(platform?: string, filename = "") {
         ? "Web"
         : "CSV";
 }
+
+const ISSUE_LABELS: Record<string, string> = {
+  alucinacion: "Alucinación",
+  error_politica: "Error de política",
+  alcance: "Fuera de alcance",
+  no_resuelve: "No resuelve",
+  contradiccion: "Contradicción",
+  tono: "Tono",
+  frustracion: "Frustración",
+  otro: "Otro",
+};
+
+export function formatIssueType(issue: string): string {
+  return Object.hasOwn(ISSUE_LABELS, issue)
+    ? ISSUE_LABELS[issue]
+    : issue.replaceAll("_", " ");
+}

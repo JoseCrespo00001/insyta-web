@@ -23,7 +23,7 @@ import { SatisfactionBreakdown } from "@/components/shared/satisfaction";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime, formatIssueType } from "@/lib/format";
 import { canEditProject } from "@/lib/projects/permissions";
 import { type ActivityKind, type DashboardData, useDashboard, useMe } from "@/lib/queries";
 
@@ -32,16 +32,6 @@ const ACTIVITY_ICON: Record<ActivityKind, typeof Bell> = {
   audit: ClipboardList,
   improvement: Sparkles,
   upload: Upload,
-};
-const ISSUE_LABELS: Record<string, string> = {
-  alucinacion: "Alucinación",
-  error_politica: "Error de política",
-  alcance: "Fuera de alcance",
-  no_resuelve: "No resuelve",
-  contradiccion: "Contradicción",
-  tono: "Tono",
-  frustracion: "Frustración",
-  otro: "Otro",
 };
 
 function Ranking({
@@ -427,7 +417,7 @@ export default function DashboardPage() {
                 <Ranking
                   title="Problemas detectados"
                   items={issues.map(([key, count]) => [
-                    ISSUE_LABELS[key] ?? key.replaceAll("_", " "),
+                    formatIssueType(key),
                     count,
                   ])}
                 />

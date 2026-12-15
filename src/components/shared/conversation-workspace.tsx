@@ -7,6 +7,8 @@ import {
   ScanText,
   MessagesSquare,
   ArrowUpRight,
+  ChevronDown,
+  FileText,
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
@@ -30,7 +32,7 @@ import {
 } from "@/components/ui/dialog";
 import { ChatAvatar } from "./chat-preview";
 import type { ChatNavigation } from "./chat-list";
-import { conversationChannel, formatDate } from "@/lib/format";
+import { conversationChannel, formatDate, formatIssueType } from "@/lib/format";
 import { useConversation, type ConversationDetail } from "@/lib/queries";
 import type { Audit, Conversation, MessageVerdict } from "@/lib/projects/types";
 import { cn } from "@/lib/utils";
@@ -51,6 +53,77 @@ type Verdict = Pick<
   MessageVerdict,
   "label" | "note" | "issueType" | "severity"
 >;
+
+function MessageAnalysis({
+  id,
+  verdict,
+  fallback,
+}: {
+  id: string;
+  verdict?: Partial<Verdict>;
+  fallback: string;
+}) {
+  const panel = React.useRef<HTMLDivElement>(null);
+  React.useLayoutEffect(() => {
+    // Al desplegar el último mensaje, desplazá solo la lista, sin mover la página.
+    const node = panel.current;
+    const list = node?.closest("ol");
+    if (!node || !list) return;
+    const bounds = list.getBoundingClientRect();
+    const detail = node.getBoundingClientRect();
+    const overflow = detail.bottom - bounds.bottom;
+    if (overflow > 0) {
+      // Reservá el alto mínimo del botón enfocado para poder volver a cerrarlo.
+      const available = Math.max(0, detail.top - bounds.top - 44);
+      list.scrollTop += Math.min(overflow, available);
+    }
+  }, []);
+
+  const { issueType, severity, label, note } = verdict ?? {};
+  // La API añade las referencias al final. Conservamos las citas dentro del texto.
+  const citation = note?.match(/\[Fuente:\s*([^\]\n]+)\]\s*$/);
+  const source = citation?.[1].trim();
+  const explanation = source ? note?.slice(0, citation?.index).trimEnd() : note;
+  const empty = !issueType && !severity && !explanation && !source;
+  return (
+    <div
+      ref={panel}
+      id={id}
+      role="group"
+      aria-label="Análisis del mensaje"
+      className="px-2 pb-2"
+    >
+      <div className="space-y-2 rounded-2xl bg-secondary px-3 py-3 text-secondary-foreground">
+        {(issueType || severity) && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <strong className="flex min-w-0 items-center gap-1.5 text-[15px] leading-5">
+              <ScanText aria-hidden className="size-4 shrink-0" />
+              {issueType ? formatIssueType(issueType) : "Análisis del mensaje"}
+            </strong>
+            {severity && (
+              <span className="rounded-full bg-white/65 px-2 py-1 text-xs font-bold">
+                Severidad {severity === "critica" ? "crítica" : severity}
+              </span>
+            )}
+          </div>
+        )}
+        {explanation && (
+          <p className="whitespace-pre-wrap text-sm leading-relaxed">
+            {explanation}
+          </p>
+        )}
+        {empty && <p>{label ? "Sin observaciones adicionales." : fallback}</p>}
+        {source && (
+          <p className="flex items-start gap-1.5 border-t border-current/15 pt-2 text-xs">
+            <FileText aria-hidden className="size-4 shrink-0" />
+            <span className="font-semibold">Fuente</span>
+            <span className="min-w-0">{source}</span>
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
 
 function Transcript({
   messages,
@@ -177,8 +250,7 @@ function Transcript({
                 note: m.note,
               };
           const label = verdict?.label;
-          const judged =
-            label || verdict?.note || verdict?.issueType || verdict?.severity;
+          const analysisId = `${listId}-analysis-${start + index}`;
           const result =
             label === "error"
               ? "Error"
@@ -255,13 +327,14 @@ function Transcript({
                         m.public_id === initialMessageId ? anchor : undefined
                       }
                       aria-expanded={active}
+                      aria-controls={active ? analysisId : undefined}
                       onClick={() => setSelected(active ? null : m.public_id)}
                     >
                       <span className="whitespace-pre-wrap">{m.content}</span>
                       {result && (
                         <span
                           className={cn(
-                            "mt-2 block w-fit rounded-full px-2 py-1 text-xs font-bold text-brand-ink",
+                            "mt-2 flex w-fit items-center gap-1 rounded-full px-2 py-1 text-xs font-bold text-brand-ink",
                             label === "error"
                               ? "bg-score-critical"
                               : label === "warning"
@@ -270,6 +343,10 @@ function Transcript({
                           )}
                         >
                           {result}
+                          <ChevronDown
+                            aria-hidden
+                            className={cn("size-3.5", active && "rotate-180")}
+                          />
                         </span>
                       )}
                       <span className="sr-only">
@@ -278,33 +355,17 @@ function Transcript({
                       </span>
                     </button>
                     {active && (
-                      <div className="space-y-1 border-t px-3 py-3">
-                        <p className="font-semibold">Análisis del mensaje</p>
-                        {judged ? (
-                          <>
-                            {verdict?.issueType && (
-                              <p>{verdict.issueType.replace(/_/g, " ")}</p>
-                            )}
-                            {verdict?.severity && (
-                              <p>Severidad {verdict.severity}</p>
-                            )}
-                            {verdict?.note && <p>{verdict.note}</p>}
-                            {!verdict?.note &&
-                              !verdict?.issueType &&
-                              !verdict?.severity && (
-                                <p>Sin observaciones adicionales.</p>
-                              )}
-                          </>
-                        ) : (
-                          <p>
-                            {m.public_id === initialMessageId
-                              ? "Mensaje de respaldo de esta auditoría."
-                              : bot
-                                ? "Sin veredicto para este mensaje."
-                                : "Mensaje de contexto sin veredicto."}
-                          </p>
-                        )}
-                      </div>
+                      <MessageAnalysis
+                        id={analysisId}
+                        verdict={verdict}
+                        fallback={
+                          m.public_id === initialMessageId
+                            ? "Mensaje de respaldo de esta auditoría."
+                            : bot
+                              ? "Sin veredicto para este mensaje."
+                              : "Mensaje de contexto sin veredicto."
+                        }
+                      />
                     )}
                   </div>
                 </div>

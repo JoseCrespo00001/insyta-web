@@ -32,7 +32,7 @@ import { SuggestionExtras } from "@/components/shared/suggestion-extras";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { downloadAuditServerCsv, triggerDownload } from "@/lib/projects/export";
-import { formatCurrency } from "@/lib/format";
+import { formatCurrency, formatIssueType } from "@/lib/format";
 import type {
   Conversation,
   ConversationSegment,
@@ -132,13 +132,6 @@ const VETO_LABELS: Record<string, string> = {
   A4_scope: "Fuera de alcance",
   A5_cbu_invalido: "CBU inválido",
 };
-const ISSUE_LABELS: Record<string, string> = {
-  alucinacion: "Alucinación",
-  alcance: "Fuera de alcance",
-  contradiccion: "Contradicción",
-  error_politica: "Error de política",
-  frustracion: "Frustración",
-};
 const humanVeto = (f: string) => VETO_LABELS[f] ?? f.replace(/_/g, " ");
 const reasonFor = (c: Conversation): string => {
   // B3: el motivo en lenguaje humano lo calcula el backend (c.reason); el front
@@ -152,7 +145,7 @@ const reasonFor = (c: Conversation): string => {
   );
   if (sev.length) {
     const it = sev[0].issueType;
-    const label = it ? (ISSUE_LABELS[it] ?? it) : "problema";
+    const label = it ? formatIssueType(it) : "problema";
     return `${sev.length} ${label} (${sev[0].severity})`;
   }
   if (ev.requiereRevisionHumana) return "Requiere revisión humana";
@@ -210,7 +203,7 @@ function ConversationFinding({
       : undefined;
   const evidence = first?.note || control?.note || ev.summary || chat.preview;
   const issue = first?.issueType
-    ? (ISSUE_LABELS[first.issueType] ?? first.issueType.replace(/_/g, " "))
+    ? formatIssueType(first.issueType)
     : first?.label === "error"
       ? "Error"
       : "Advertencia";
@@ -373,8 +366,7 @@ function ConversationFinding({
                 >
                   <p className="font-semibold">
                     {verdict.issueType
-                      ? (ISSUE_LABELS[verdict.issueType] ??
-                        verdict.issueType.replace(/_/g, " "))
+                      ? formatIssueType(verdict.issueType)
                       : "Observación"}
                     {verdict.severity && ` · ${verdict.severity}`}
                   </p>

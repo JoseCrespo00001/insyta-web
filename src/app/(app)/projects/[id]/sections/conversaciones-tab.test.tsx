@@ -66,6 +66,13 @@ vi.mock("@/lib/queries", () => ({
           role: "assistant",
           timestamp: "2026-01-01T10:01:00Z",
           content: "Respuesta del chat " + id,
+          label: "error",
+          issue_type: "error_politica",
+          severity: id === "c0" ? "alta" : "critica",
+          note:
+            id === "c0"
+              ? "Confirmó sin pedir talle. [Fuente: proceso.json]"
+              : "Revisar [Fuente: política interna] antes de confirmar.",
         },
       ],
     },
@@ -165,6 +172,28 @@ it("normaliza un enlace retirado y conserva el resto de la consulta", async () =
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const openFirst = () =>
   fireEvent.click(button(/^Abrir conversación de Persona 0\b/));
+
+it("separa el hallazgo, la gravedad y la fuente del mensaje sin alterar la nota", async () => {
+  await openProject("conversaciones");
+  openFirst();
+  const response = button(/Respuesta del chat c0/);
+  fireEvent.click(response);
+  const panel = screen.getByRole("group", { name: "Análisis del mensaje" });
+  expect(response).toHaveAttribute("aria-controls", panel.id);
+  expect(screen.getByText("Error de política")).toBeVisible();
+  expect(screen.getByText("Severidad alta")).toBeVisible();
+  expect(screen.getByText("Confirmó sin pedir talle.")).toBeVisible();
+  expect(screen.getByText("proceso.json")).toBeVisible();
+  fireEvent.click(response);
+  expect(panel).not.toBeInTheDocument();
+  fireEvent.click(button("Conversación siguiente"));
+  fireEvent.click(button(/Respuesta del chat c1/));
+  expect(screen.getByText("Severidad crítica")).toBeVisible();
+  expect(
+    screen.getByText("Revisar [Fuente: política interna] antes de confirmar."),
+  ).toBeVisible();
+  expect(screen.queryByText("proceso.json")).not.toBeInTheDocument();
+});
 
 it("recorre los chats filtrados en orden y conserva búsqueda y selección al volver", async () => {
   await openProject("conversaciones");
