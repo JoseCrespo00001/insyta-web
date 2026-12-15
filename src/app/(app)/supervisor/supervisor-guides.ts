@@ -10,6 +10,8 @@ import {
 export const guides = [
   {
     title: "Reservas",
+    steps:
+      "Confirmar día, hora y cantidad de personas\nConsultar disponibilidad antes de reservar",
     icon: CalendarCheck,
     name: "Reservas pendientes",
     objective: "agendar",
@@ -25,11 +27,13 @@ export const guides = [
   },
   {
     title: "Seguimiento comercial",
+    steps:
+      "Confirmar el total\nSi elige transferencia, informar el CBU autorizado",
     icon: ShoppingBag,
     name: "Compras sin concretar",
     objective: "leads",
     emphasis: ["upsell", "resolucion", "tiempo"],
-    source: "Catálogo, medios de pago y reglas de seguimiento.",
+    source: "Catálogo, medios de pago, CBU de cobro y plazos de seguimiento.",
     question: "Quiero comprar el combo. ¿Cómo te pago?",
     criterion:
       "Buscá una decisión de compra del cliente y revisá si el agente facilitó el siguiente paso. Si el pedido quedó abierto, indicá qué faltó y proponé una acción de seguimiento. Descartá consultas de precio, desistimientos y pedidos ya pagados.",
@@ -40,6 +44,7 @@ export const guides = [
   },
   {
     title: "Gastronomía",
+    steps: "Consultar la zona de entrega\nConfirmar el total con envío",
     icon: Utensils,
     name: "Menú y entregas",
     objective: "ventas",
@@ -55,6 +60,7 @@ export const guides = [
   },
   {
     title: "Indumentaria",
+    steps: "Consultar modelo, talle y color\nVerificar stock antes de reservar",
     icon: Shirt,
     name: "Talles y disponibilidad",
     objective: "ventas",
@@ -70,6 +76,8 @@ export const guides = [
   },
   {
     title: "Posventa",
+    steps:
+      "Identificar el motivo del reclamo\nDerivar si pide hablar con una persona",
     icon: Headset,
     name: "Reclamos y cambios",
     objective: "soporte",
@@ -92,6 +100,8 @@ export const guides = [
   },
   {
     title: "Otro rubro",
+    steps:
+      "Identificar el servicio solicitado\nVerificar el horario antes de confirmar",
     icon: CalendarDays,
     name: "Consultas y reservas",
     objective: "agendar",
@@ -119,6 +129,8 @@ export function instructions(guide: Guide) {
           "Si el cliente expresa intención de comprar y queda un paso abierto, identificá su mensaje y qué falta confirmar. Separá una consulta de precio de una decisión de compra.",
         ]
       : []),
+    "Buscá señales de insatisfacción en la reacción del cliente a la respuesta. El silencio o un saludo aislado no alcanzan.",
+    "Si queda un pedido explícito abierto, indicá quién debería retomarlo y cuándo según lo acordado o el manual. Sin plazo, dejalo por definir. Descartá oportunidades ya resueltas, canceladas o con rechazo de contacto.",
     "Indicá el mensaje del agente y el dato de la fuente que justifican el hallazgo. Si falta evidencia, señalá qué dato hace falta para verificarlo.",
   ].join("\n");
 }

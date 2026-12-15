@@ -130,7 +130,9 @@ function Outcomes({ audit }: { audit: Audit }) {
   const resolution = audit.report?.resolution;
   const assessed = resolution?.assessed ?? resolution?.legitimate;
   const withoutEvidence =
-    resolution?.assessed != null ? resolution.legitimate - resolution.assessed : 0;
+    resolution?.assessed != null
+      ? resolution.legitimate - resolution.assessed
+      : 0;
   return (
     <Card className="flex flex-col justify-center gap-4 p-5 sm:p-6">
       {resolution && (
@@ -153,10 +155,19 @@ function Outcomes({ audit }: { audit: Audit }) {
           </strong>
         </div>
       )}
-      <SatisfactionBreakdown counts={audit.report?.satisfaction ?? {}} />
-      <p className="text-xs text-muted-foreground">
-        Estimación de la IA sobre la última auditoría.
-      </p>
+      {audit.provider === "reglas-local" ? (
+        <p className="text-sm text-muted-foreground">
+          Reglas locales · Sin IA. La satisfacción no se evaluó en esta
+          auditoría.
+        </p>
+      ) : (
+        <>
+          <SatisfactionBreakdown counts={audit.report?.satisfaction ?? {}} />
+          <p className="text-xs text-muted-foreground">
+            Estimación de la IA sobre la última auditoría.
+          </p>
+        </>
+      )}
     </Card>
   );
 }
@@ -196,10 +207,7 @@ export function ResumenTab({
     <div className="space-y-4 [overflow-wrap:anywhere]">
       <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
         {metrics.map((item) => (
-          <div
-            key={item.section}
-            className="relative [&>div]:h-full"
-          >
+          <div key={item.section} className="relative [&>div]:h-full">
             <MetricCard
               label={item.label}
               icon={item.icon}

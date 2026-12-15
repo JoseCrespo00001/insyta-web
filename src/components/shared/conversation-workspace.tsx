@@ -332,7 +332,7 @@ export function ConversationWorkspace({
 }: {
   conversation: Conversation;
   initialMessageId?: string;
-  audit?: Pick<Audit, "id" | "name">;
+  audit?: Pick<Audit, "id" | "name" | "provider">;
   backLabel?: string;
   onBack: () => void;
   onTogglePin?: (id: string) => void;
@@ -548,6 +548,7 @@ export function ConversationWorkspace({
             >
               {showReport && evaluated ? (
                 <ConversationReport
+                  provider={audit?.provider}
                   conversation={{ ...conversation, evaluation }}
                   messagePositions={messagePositions}
                   onMessage={(id) => {
@@ -564,7 +565,7 @@ export function ConversationWorkspace({
                   <div className="space-y-4 rounded-card bg-secondary p-5 text-secondary-foreground">
                     <div className="flex items-center gap-2 text-sm font-bold">
                       <Sparkles className="size-4" aria-hidden />
-                      Auditoría IA
+                      Evaluación del chat
                     </div>
                     {evaluated ? (
                       <>

@@ -29,6 +29,7 @@ import { QueryError } from "@/components/shared/query-error";
 import { ChatList, type ChatNavigation } from "@/components/shared/chat-list";
 import { ChatPreview } from "@/components/shared/chat-preview";
 import type { Conversation } from "@/lib/projects/types";
+import { canEditProject } from "@/lib/projects/permissions";
 import { makeConversationStub } from "@/lib/projects/empty";
 import {
   useAudit,
@@ -140,15 +141,17 @@ function ChangeStage({ review, name }: { review: GlobalReview; name: string }) {
 }
 
 type ActionProps = {
+  role?: string;
   row: Entry;
   saved: boolean | undefined;
   toggle: () => void;
 };
-function ChatActions({ row, saved, toggle }: ActionProps) {
+function ChatActions({ row, saved, toggle, role }: ActionProps) {
   const { chat, name } = row;
   const review = chat.review;
-  const target = destination(row);
   const oldResult = review === undefined && chat.score != null;
+  const target =
+    review || oldResult || canEditProject(role) ? destination(row) : null;
   return (
     <>
       {target && (
@@ -186,6 +189,7 @@ function chatScore({ chat }: Entry) {
 }
 
 function ChatCard({
+  role,
   row,
   saved,
   toggle,
@@ -232,7 +236,7 @@ function ChatCard({
                 : "text-foreground dark:text-secondary",
           )}
         />
-        {review?.can_move ? (
+        {review?.can_move && role && role !== "reader" ? (
           <ChangeStage review={review} name={name} />
         ) : (
           <span
@@ -252,7 +256,7 @@ function ChatCard({
                 : stages[stage]}
           </span>
         )}
-        <ChatActions row={row} saved={saved} toggle={toggle} />
+        <ChatActions role={role} row={row} saved={saved} toggle={toggle} />
       </div>
     </Card>
   );
@@ -261,6 +265,7 @@ function ChatCard({
 // Se consulta el informe de la corrida solo al abrir la tarjeta.
 // Los veredictos globales pueden corresponder a una auditoría distinta.
 function ChatDetail({
+  role,
   row,
   back,
   navigation,
@@ -305,7 +310,9 @@ function ChatDetail({
       audit={audit.data}
       navigation={navigation}
       channelHint={row.channel}
-      actions={<ChatActions row={row} saved={saved} toggle={toggle} />}
+      actions={
+        <ChatActions role={role} row={row} saved={saved} toggle={toggle} />
+      }
       onBack={back}
       backLabel="Volver al tablero"
     />
@@ -329,6 +336,7 @@ export function ConversationsView() {
   const returnTo = React.useRef<
     { id: string; top: number; y: number } | undefined
   >(undefined);
+  const role = useMe().data?.role;
   const bookmarks = useBookmarks();
   const rows = React.useMemo(
     () => entries(data ?? [], projects.data ?? []),
@@ -424,6 +432,7 @@ export function ConversationsView() {
       >
         {(navigation) => (
           <ChatDetail
+            role={role}
             row={selected}
             key={selected.chat.public_id}
             navigation={navigation}
@@ -592,6 +601,7 @@ export function ConversationsView() {
           <div className="grid grid-cols-1 gap-3 pb-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:gap-4">
             {visible.map((row) => (
               <ChatCard
+                role={role}
                 key={row.chat.public_id}
                 row={row}
                 saved={bookmarks.ids?.has(row.chat.public_id)}

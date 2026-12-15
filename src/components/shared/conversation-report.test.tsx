@@ -9,7 +9,7 @@ const { conversationDetail } = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/queries", () => ({ useConversation: conversationDetail }));
 
-function sample() {
+function sample(provider?: string) {
   const item = makeConversationStub({
     id: "c",
     contactName: "Persona",
@@ -51,6 +51,7 @@ function sample() {
     },
   };
   const audit: Audit = {
+    provider,
     id: "audit",
     name: "Control",
     status: "active",
@@ -124,4 +125,11 @@ it("abre por ID el mensaje de respaldo en la página correcta incluso al repetir
     await waitFor(() => expect(target).toHaveFocus());
     fireEvent.click(screen.getByRole("button", { name: "Primera página" }));
   }
+});
+
+it("explica el alcance del cotejo local sin interpretar métricas ausentes", () => {
+  sample("reglas-local");
+  expect(screen.getByText("Reglas locales · Sin IA")).toBeVisible();
+  expect(screen.queryByText("Satisfacción estimada")).toBeNull();
+  expect(screen.queryByText("Escaló a humano")).toBeNull();
 });

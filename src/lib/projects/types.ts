@@ -219,6 +219,7 @@ export type UploadGroup = {
 };
 
 export type Audit = {
+  provider?: string;
   id: string;
   name: string;
   conversationCount: number;

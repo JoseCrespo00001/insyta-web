@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { canEditProject } from "@/lib/projects/permissions";
 import { ApiError } from "@/lib/api";
 import {
   useMe,
@@ -32,6 +33,7 @@ import {
 export function ProjectsView() {
   const { data: projects = [], isLoading, error, refetch } = useProjects();
   const { data: me } = useMe();
+  const canEdit = canEditProject(me?.role);
   const canCreate = me?.role === "owner" || me?.role === "admin";
   const createProject = useCreateProject();
   const deleteProject = useDeleteProject();
@@ -129,14 +131,16 @@ export function ProjectsView() {
                 label={label}
                 actions={
                   <>
-                    <Button asChild size="sm" variant="secondary">
-                      <Link
-                        href={`/projects/${project.publicId}?tab=conversaciones`}
-                        aria-label={`Importar chats a ${label}`}
-                      >
-                        Importar chats
-                      </Link>
-                    </Button>
+                    {canEdit && (
+                      <Button asChild size="sm" variant="secondary">
+                        <Link
+                          href={`/projects/${project.publicId}?tab=conversaciones`}
+                          aria-label={`Importar chats a ${label}`}
+                        >
+                          Importar chats
+                        </Link>
+                      </Button>
+                    )}
                     <Button asChild size="sm" variant="outline">
                       <Link
                         href={`/projects/${project.publicId}?tab=auditorias`}
@@ -145,18 +149,20 @@ export function ProjectsView() {
                         Auditorías
                       </Link>
                     </Button>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="ml-auto text-muted-foreground hover:text-critical-text"
-                      disabled={deleteProject.isPending}
-                      onClick={() =>
-                        handleDeleteProject(project.publicId, label)
-                      }
-                      aria-label={`Eliminar proyecto ${label}`}
-                    >
-                      <Trash2 className="size-4" />
-                    </Button>
+                    {canEdit && (
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="ml-auto text-muted-foreground hover:text-critical-text"
+                        disabled={deleteProject.isPending}
+                        onClick={() =>
+                          handleDeleteProject(project.publicId, label)
+                        }
+                        aria-label={`Eliminar proyecto ${label}`}
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    )}
                   </>
                 }
               >

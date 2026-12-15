@@ -25,18 +25,23 @@ function Readings({ items }: { items: [string, string][] }) {
 }
 
 export function ConversationReport({
+  provider,
   conversation,
   messagePositions,
   onMessage,
 }: {
+  provider?: string;
   conversation: Conversation;
   messagePositions?: Map<string, number>;
   onMessage?: (messageId: string) => void;
 }) {
   const { evaluation: e, score } = conversation;
+  const rules = provider === "reglas-local" || e.modelUsed === "comercio-v1";
   const rubric = e.rubric;
   const grounded = rubric?.evidence;
-  const dimensions = rubric?.dimensiones ?? [];
+  const dimensions = (rubric?.dimensiones ?? []).filter(
+    (d) => !rules || d.score != null,
+  );
   const confidence = e.confidence ?? rubric?.confidence;
   const measured = dimensions.filter((d) => d.score != null);
   const summary = e.summary || rubric?.resumen;
@@ -47,7 +52,9 @@ export function ConversationReport({
       <div className="grid gap-3 md:grid-cols-[minmax(15rem,1fr)_2fr]">
         <Card className="flex items-center justify-between gap-3 border-transparent bg-secondary p-4 text-secondary-foreground shadow-none">
           <div>
-            <p className="text-sm font-semibold">Calidad del agente</p>
+            <p className="text-sm font-semibold">
+              {rules ? "Puntaje de reglas" : "Calidad del agente"}
+            </p>
             <p className="mt-1 text-xl font-bold">
               {score == null
                 ? "Sin puntaje"
@@ -79,7 +86,7 @@ export function ConversationReport({
           <div className="flex flex-wrap items-center gap-2">
             <ScanText className="size-5 text-brand-text" aria-hidden />
             <h3 className="text-lg font-bold">{e.topic || "Resumen"}</h3>
-            {e.segment && (
+            {!rules && e.segment && (
               <span className="rounded-full bg-muted px-2 py-1 text-xs font-semibold capitalize">
                 {e.segment.replace(/_/g, " ")}
               </span>
@@ -142,66 +149,88 @@ export function ConversationReport({
           </div>
         </Card>
       )}
-      <Card className="space-y-2 p-4 shadow-none">
-        <h3 className="font-bold">Señales del chat</h3>
-        <Readings
-          items={[
-            [
-              "Resolución",
-              grounded && !grounded.resolution
-                ? "Sin señal"
-                : yesNo(conversation.resolved ?? e.resolution),
-            ],
-            [
-              "Satisfacción estimada",
-              e.satisfaction && (!grounded || grounded.satisfaction)
-                ? e.satisfaction + "/5"
-                : "Sin señal",
-            ],
-            [
-              "Tono del agente",
-              grounded && !grounded.tone ? "Sin señal" : tone[e.tone],
-            ],
-            [
-              "Frustración",
-              grounded && !grounded.frustration
-                ? "Sin señal"
-                : yesNo(e.frustration),
-            ],
-          ]}
-        />
-        <details className="group">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-xl text-sm font-semibold [&::-webkit-details-marker]:hidden">
-            Más señales y traza técnica
-            <ChevronDown aria-hidden className="size-4 group-open:rotate-180" />
-          </summary>
+      {rules ? (
+        <Card className="space-y-2 p-4 shadow-none">
+          <h3 className="font-bold">Reglas locales · Sin IA</h3>
+          <p className="text-sm">
+            El puntaje refleja únicamente los datos cotejados con las fuentes
+            del comercio.
+          </p>
           <Readings
             items={[
-              ["Eficiencia", e.efficiency ? e.efficiency + "/5" : "Sin señal"],
-              ["Escaló a humano", yesNo(e.escalated)],
-              ["Fuera del alcance", yesNo(e.scopeViolation)],
-              ["Modelo", e.modelUsed],
-              ["Tokens", String(e.tokensInput + e.tokensOutput)],
-              ["Costo", formatCurrency(e.costUsd)],
+              ["Versión de reglas", e.modelUsed],
               ["Latencia", e.latencyMs + " ms"],
             ]}
           />
-          {(e.phoenixTraceId || e.phoenixSpanId) && (
-            <div className="mt-3 space-y-1 text-xs text-muted-foreground">
-              {e.phoenixTraceId && (
-                <p>
-                  trace_id <code>{e.phoenixTraceId}</code>
-                </p>
-              )}
-              {e.phoenixSpanId && (
-                <p>
-                  span_id <code>{e.phoenixSpanId}</code>
-                </p>
-              )}
-            </div>
-          )}
-        </details>
-      </Card>
+        </Card>
+      ) : (
+        <Card className="space-y-2 p-4 shadow-none">
+          <h3 className="font-bold">Señales del chat</h3>
+          <Readings
+            items={[
+              [
+                "Resolución",
+                grounded && !grounded.resolution
+                  ? "Sin señal"
+                  : yesNo(conversation.resolved ?? e.resolution),
+              ],
+              [
+                "Satisfacción estimada",
+                e.satisfaction && (!grounded || grounded.satisfaction)
+                  ? e.satisfaction + "/5"
+                  : "Sin señal",
+              ],
+              [
+                "Tono del agente",
+                grounded && !grounded.tone ? "Sin señal" : tone[e.tone],
+              ],
+              [
+                "Frustración",
+                grounded && !grounded.frustration
+                  ? "Sin señal"
+                  : yesNo(e.frustration),
+              ],
+            ]}
+          />
+          <details className="group">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-xl text-sm font-semibold [&::-webkit-details-marker]:hidden">
+              Más señales y traza técnica
+              <ChevronDown
+                aria-hidden
+                className="size-4 group-open:rotate-180"
+              />
+            </summary>
+            <Readings
+              items={[
+                [
+                  "Eficiencia",
+                  e.efficiency ? e.efficiency + "/5" : "Sin señal",
+                ],
+                ["Escaló a humano", yesNo(e.escalated)],
+                ["Fuera del alcance", yesNo(e.scopeViolation)],
+                ["Modelo", e.modelUsed],
+                ["Tokens", String(e.tokensInput + e.tokensOutput)],
+                ["Costo", formatCurrency(e.costUsd)],
+                ["Latencia", e.latencyMs + " ms"],
+              ]}
+            />
+            {(e.phoenixTraceId || e.phoenixSpanId) && (
+              <div className="mt-3 space-y-1 text-xs text-muted-foreground">
+                {e.phoenixTraceId && (
+                  <p>
+                    trace_id <code>{e.phoenixTraceId}</code>
+                  </p>
+                )}
+                {e.phoenixSpanId && (
+                  <p>
+                    span_id <code>{e.phoenixSpanId}</code>
+                  </p>
+                )}
+              </div>
+            )}
+          </details>
+        </Card>
+      )}
     </div>
   );
 }

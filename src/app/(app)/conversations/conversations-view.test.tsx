@@ -88,12 +88,12 @@ const button = (name: RegExp | string) => screen.getByRole("button", { name });
 const cards = () =>
   screen.queryAllByRole("button", { name: /^Abrir conversación de/ });
 
-function mount(data = uploads(), search = "") {
+function mount(data = uploads(), search = "", role = "owner") {
   window.history.replaceState(null, "", "/conversations" + search);
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
-  client.setQueryData(["me"], { userId: "bruno", orgId: "norte" });
+  client.setQueryData(["me"], { userId: "bruno", orgId: "norte", role });
   client.setQueryData(
     ["projects"],
     [
@@ -235,6 +235,7 @@ it("abre el Kanban de la auditoría indicada por la tarjeta", async () => {
   client.setQueryData(["conversations", "p1"], { items: [] });
   client.setQueryData(["reviews", "aud_1"], {
     cards: [],
+    members: [],
     canDistribute: false,
   });
   window.history.pushState(null, "", href);
@@ -344,4 +345,15 @@ it("distingue una alerta desconocida de una evaluación sin alertas en el proyec
   fireEvent.click(button("Con alertas"));
   expect(screen.queryByText(/sin resultado de alertas/)).toBeNull();
   expect(cards()).toHaveLength(1);
+});
+
+it("conserva el enlace al Kanban sin ofrecer cambios ni auditorías al lector", async () => {
+  mount(uploads(), "", "reader");
+  expect(
+    await screen.findByRole("link", { name: "Abrir Kanban de Lucía" }),
+  ).toBeVisible();
+  expect(screen.queryByRole("link", { name: /Preparar auditoría/ })).toBeNull();
+  expect(
+    screen.queryByRole("combobox", { name: /Estado de Lucía/ }),
+  ).toBeNull();
 });

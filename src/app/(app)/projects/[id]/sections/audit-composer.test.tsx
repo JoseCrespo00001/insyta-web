@@ -543,3 +543,143 @@ it("invita en la misma auditoría y actualiza el equipo sin perder la selección
     get.mockRestore();
   }
 });
+
+it("reemplaza la selección con los IDs del proyecto sin enviar los datos del CSV", async () => {
+  const run = vi.fn();
+  vi.stubEnv("NODE_ENV", "development");
+  vi.stubEnv("NEXT_PUBLIC_API_URL", "http://127.0.0.1:8000");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:9999");
+  vi.stubGlobal("location", { host: "127.0.0.1:3000" });
+  try {
+    render(
+      <AuditComposer
+        projectId="p1"
+        conversations={[
+          "Ana",
+          "Ana María",
+          "Omar",
+          "Omar",
+          ...Array.from({ length: 996 }, (_, i) => "Contacto " + i),
+        ].map((contactName, index) => ({
+          ...makeConversationStub({ id: "chat-" + index, contactName }),
+          platform: "instagram",
+        }))}
+        initialSelectedIds={["chat-1", "chat-2"]}
+        onRun={run}
+        onCancel={vi.fn()}
+      />,
+    );
+    const input = await screen.findByLabelText("Lista de selección CSV");
+    const load = (name: string) =>
+      fireEvent.change(input, {
+        target: {
+          files: [
+            {
+              text: async () =>
+                "caso_id,carpeta,conversation_id,cliente_sintetico,escenario\r\n" +
+                [name, ...Array.from({ length: 14 }, (_, i) => "Contacto " + i)]
+                  .map(
+                    (contact, i) =>
+                      "caso" +
+                      i +
+                      ",dir,ig-abc" +
+                      i +
+                      "," +
+                      contact +
+                      ",privado\r\n",
+                  )
+                  .join(""),
+            },
+          ],
+        },
+      });
+    load("Omar");
+    expect(await screen.findByText(/nombre repetido/)).toBeVisible();
+    expect(screen.getByText("2 de 1000")).toBeVisible();
+    load("Ana");
+    expect(await screen.findByText("15 de 1000")).toBeVisible();
+    selectSupervisor("Supervisor A");
+    expect(
+      screen.getByRole("button", { name: "Seleccionadas" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(run).not.toHaveBeenCalled();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Correr auditoría (15)" }),
+    );
+    expect(run).toHaveBeenCalledWith(
+      expect.objectContaining({
+        supervisorId: "a",
+        conversationIds: [
+          "chat-0",
+          ...Array.from({ length: 14 }, (_, i) => "chat-" + (i + 4)),
+        ],
+      }),
+    );
+    expect(JSON.stringify(run.mock.calls)).not.toMatch(/privado|ig-abc|caso/);
+  } finally {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("ofrece reglas locales solo en la demo y exige tres fuentes antes de enviar", () => {
+  keys.mockReturnValue({ data: [] });
+  supervisors.mockReturnValue({
+    data: [
+      { id: "a", name: "Supervisor A", attachedData: { precios: { sku: 10 } } },
+      {
+        id: "b",
+        name: "Supervisor B",
+        attachedData: {
+          precios: { sku: 10 },
+          catalogo: { sku: "Remera" },
+          proceso: { dias: 7 },
+        },
+      },
+    ],
+  });
+  const run = vi.fn();
+  const view = () => (
+    <AuditComposer
+      projectId="p1"
+      conversations={[makeConversationStub({ id: "chat" })]}
+      initialSelectedIds={["chat"]}
+      onCancel={vi.fn()}
+      onRun={run}
+    />
+  );
+  const first = render(view());
+  expect(screen.queryByRole("button", { name: "Reglas locales" })).toBeNull();
+  first.unmount();
+  vi.stubEnv("NODE_ENV", "development");
+  vi.stubEnv("NEXT_PUBLIC_API_URL", "http://127.0.0.1:8000");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:9999");
+  vi.stubGlobal("location", { host: "127.0.0.1:3000" });
+  try {
+    render(view());
+    const submit = screen.getByRole("button", { name: "Correr auditoría (1)" });
+    expect(submit).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Reglas locales" }));
+    expect(submit).toBeDisabled();
+    selectSupervisor("Supervisor A");
+    expect(submit).toBeDisabled();
+    selectSupervisor("Supervisor B");
+    expect(submit).toBeEnabled();
+    expect(screen.queryByText(/Se enviarán a/)).toBeNull();
+    expect(screen.queryByText(/Falta la clave/)).toBeNull();
+    expect(run).not.toHaveBeenCalled();
+    fireEvent.click(submit);
+    expect(run).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: "reglas-local",
+        supervisorId: "b",
+        conversationIds: ["chat"],
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "DeepSeek" }));
+    expect(submit).toBeDisabled();
+  } finally {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  }
+});

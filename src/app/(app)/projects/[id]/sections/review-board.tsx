@@ -88,6 +88,10 @@ export function ReviewBoard({
   )
     return <QueryError error={query.error} retry={() => query.refetch()} />;
   if (!board) return <p role="status">Cargando revisiones…</p>;
+  // El tablero solo incluye en members a quienes pueden revisar el proyecto.
+  const canReview =
+    board.canDistribute ||
+    board.members.some((m) => m.id === board.currentUserId);
   const chats = new Map(conversations.map((c) => [c.id, c]));
   const cards = board.cards.map((card) => {
     const chat = chats.get(card.conversationId);
@@ -101,7 +105,7 @@ export function ReviewBoard({
   const term = searchText(search);
   const filtered = cards.filter(
     ({ card, chat, name, topic }) =>
-      (!mine || card.assigneeId === board.currentUserId) &&
+      (!canReview || !mine || card.assigneeId === board.currentUserId) &&
       (!alerts || chat?.needsIntervention) &&
       (!term ||
         searchText(
@@ -165,6 +169,12 @@ export function ReviewBoard({
           )}
         </div>
       </div>
+      {!canReview && (
+        <p className="text-sm text-muted-foreground">
+          Solo lectura · Podés consultar las conversaciones y las notas del
+          equipo.
+        </p>
+      )}
       {query.error && (
         <Card role="alert" className="p-4">
           Falló la actualización. Revisá la conexión y actualizá el tablero.
@@ -242,7 +252,8 @@ export function ReviewBoard({
               </div>
               <Button
                 variant={mine ? "default" : "outline"}
-                aria-pressed={mine}
+                aria-pressed={canReview && mine}
+                disabled={!canReview}
                 onClick={() => setMine(!mine)}
               >
                 <UserRound aria-hidden /> Mis revisiones
@@ -323,6 +334,7 @@ export function ReviewBoard({
                       setOver(null);
                       const card = board.cards.find((c) => c.id === source?.id);
                       if (
+                        !canReview ||
                         !source ||
                         !card ||
                         card.stage === stage ||
@@ -350,7 +362,8 @@ export function ReviewBoard({
                     )}
                     <div className="space-y-2">
                       {entries.map(({ card, chat, name, topic }) => {
-                        const own = board.currentUserId === card.assigneeId;
+                        const own =
+                          canReview && board.currentUserId === card.assigneeId;
                         return (
                           <Card
                             key={card.id}
@@ -431,7 +444,7 @@ export function ReviewBoard({
                             </button>
                             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
                               <Owner board={board} card={card} />
-                              {!active && (
+                              {!active && own && (
                                 <Move {...{ board, change, card, name }} />
                               )}
                             </div>
@@ -446,6 +459,7 @@ export function ReviewBoard({
           </div>
           {active && (
             <ReviewDetail
+              canReview={canReview}
               key={active.id}
               board={board}
               change={change}

@@ -170,11 +170,12 @@ function Members({ projectId }: { projectId: string }) {
   if (team.isPending) return <p role="status">Cargando equipo…</p>;
   if (team.isError)
     return <QueryError error={team.error} retry={() => void team.refetch()} />;
-  const { members, currentUserId, canDistribute } = team.data;
+  const { members, readers = [], currentUserId, canDistribute } = team.data;
+  const people = [...members, ...readers];
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-bold">Personas con acceso · {members.length}</h3>
+        <h3 className="font-bold">Personas con acceso · {people.length}</h3>
         <Button
           variant="ghost"
           className="min-h-11 rounded-full"
@@ -185,13 +186,18 @@ function Members({ projectId }: { projectId: string }) {
         </Button>
       </div>
       <ul className="flex flex-wrap gap-2">
-        {members.map((member) => (
+        {people.map((member) => (
           <li
             key={member.id}
             className="break-all rounded-2xl bg-muted px-3 py-2 text-sm"
           >
-            {reviewerLabel(member, members)}
+            {reviewerLabel(member, people)}
             {member.id === currentUserId && " (vos)"}
+            {readers.length > 0 && (
+              <span className="block text-xs text-muted-foreground">
+                {readers.includes(member) ? "Solo lectura" : "Puede revisar"}
+              </span>
+            )}
           </li>
         ))}
       </ul>

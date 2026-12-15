@@ -2,7 +2,6 @@
 
 import * as React from "react";
 
-import type { Me } from "@/lib/queries";
 import { useMe } from "@/lib/queries";
 import { createClient } from "@/utils/supabase/client";
 
@@ -12,40 +11,72 @@ export type SessionUser = {
   orgName: string;
   role: string;
   loading: boolean;
+  confirmation: "loading" | "confirmed" | "pending" | "unavailable";
 };
 
-/**
- * Real session user: backend /me (name/org/role) with the Supabase session as
- * fallback for email/name before /me resolves. Replaces the old STUB_USER.
- */
+type Account = {
+  id: string;
+  email: string;
+  name: string;
+  confirmed: boolean;
+};
+
+// /me aporta el rol y la organización. El estado de confirmación viene de
+// getUser, nunca de los metadatos editables de la cuenta.
 export function useSessionUser(): SessionUser {
   const { data: me, isLoading } = useMe();
-  const [fallbackEmail, setFallbackEmail] = React.useState("");
-  const [fallbackName, setFallbackName] = React.useState("");
+  const [account, setAccount] = React.useState<Account | null>();
 
   React.useEffect(() => {
-    const supabase = createClient();
-    supabase.auth.getUser().then(({ data }) => {
-      const u = data.user;
-      if (u) {
-        setFallbackEmail(u.email ?? "");
-        const meta = (u.user_metadata ?? {}) as Record<string, unknown>;
-        setFallbackName(
-          (meta.full_name as string) || (meta.name as string) || "",
-        );
+    if (isLoading) return;
+    let cancelled = false;
+    setAccount(undefined);
+    async function loadAccount() {
+      try {
+        const { data, error } = await createClient().auth.getUser();
+        if (cancelled) return;
+        const user = data.user;
+        if (error || !user?.email) {
+          setAccount(null);
+          return;
+        }
+        const name = user.user_metadata?.full_name;
+        setAccount({
+          id: user.id,
+          email: user.email,
+          name: typeof name === "string" ? name : "",
+          confirmed: !!user.email_confirmed_at,
+        });
+      } catch {
+        if (!cancelled) setAccount(null);
       }
-    });
-  }, []);
+    }
+    void loadAccount();
+    return () => {
+      cancelled = true;
+    };
+  }, [isLoading, me?.userId, me?.email]);
 
-  const m = me as Me | undefined;
-  const email = m?.email || fallbackEmail;
-  const name =
-    m?.fullName || fallbackName || (email ? email.split("@")[0] : "Usuario");
+  // Si cambió la sesión, no mostrar ni siquiera durante un render los datos
+  // de otra identidad o la confirmación de su correo anterior.
+  const current =
+    account && (!me || (me.userId === account.id && me.email === account.email))
+      ? account
+      : null;
+  const email = me?.email || current?.email;
   return {
-    name,
+    name: me?.fullName || current?.name || email?.split("@")[0] || "Usuario",
     email: email || "—",
-    orgName: m?.orgName || "—",
-    role: m?.role || "",
+    orgName: me?.orgName || "—",
+    role: me?.role || "",
     loading: isLoading,
+    confirmation:
+      isLoading || account === undefined
+        ? "loading"
+        : !current
+          ? "unavailable"
+          : current.confirmed
+            ? "confirmed"
+            : "pending",
   };
 }

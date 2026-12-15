@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
 import { makeConversationStub } from "@/lib/projects/empty";
-import { downloadAuditServerCsv } from "@/lib/projects/export";
+import { downloadAuditServerCsv, triggerDownload } from "@/lib/projects/export";
 import type { Audit, Conversation, Report } from "@/lib/projects/types";
 import { ReportView } from "./report-view";
 import { AuditoriasTab } from "./auditorias-tab";
@@ -23,6 +23,7 @@ vi.mock("@/components/shared/conversation-workspace", () => ({
 }));
 
 vi.mock("@/lib/projects/export", () => ({
+  triggerDownload: vi.fn(),
   downloadAuditServerCsv: vi.fn().mockResolvedValue(undefined),
 }));
 
@@ -412,7 +413,7 @@ it("separa alertas de asignaciones y abre el veredicto más grave solo si tiene 
   for (const question of [
     "¿Dónde falla el agente?",
     "¿Quién necesita atención?",
-    "¿Qué compra quedó pendiente?",
+    "¿Qué se puede retomar?",
   ]) {
     expect(screen.getByRole("heading", { name: question })).toBeVisible();
   }
@@ -443,4 +444,159 @@ it("numera desde uno y oculta posiciones fuera del chat sin perder la evaluació
     screen.getByRole("meter", { name: "Tono del agente" }),
   ).toHaveAttribute("aria-valuenow", "4");
   expect(screen.queryByText(/Turno 9/)).toBeNull();
+});
+
+it("distingue insatisfacción, intención y casos para retomar con evidencia", () => {
+  const rows = [
+    "Compra",
+    "Reclamo",
+    "Resuelta",
+    "Sin señal",
+    "Duplicada",
+    "Ataque",
+  ].map((id, i) => {
+    const c = chat(id, i === 2);
+    c.evaluation.satisfaction = 2;
+    c.evaluation.rubric!.evidence =
+      i === 3
+        ? {}
+        : i === 0
+          ? { intent: "m1", resolution: "m2" }
+          : { resolution: "m2", satisfaction: "m3" };
+    c.isDuplicate = i === 4;
+    c.evaluation.isAdversarial = i === 5;
+    return c;
+  });
+  render(<ReportView auditId="aud-prueba" report={report(rows)} />);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Insatisfacción estimada 2" }),
+  );
+  expect(screen.queryByText("Sin señal")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Para retomar 2" }));
+  expect(screen.getByText("Compra")).toBeVisible();
+  expect(screen.getByText("Reclamo")).toBeVisible();
+  expect(screen.queryByText("Resuelta")).toBeNull();
+  expect(screen.getByRole("button", { name: /Descargar guía/ })).toBeEnabled();
+});
+
+it("ubica la discrepancia bancaria y descarga una guía completa sin exponer la cuenta", () => {
+  const a = chat("uno", false),
+    b = chat("dos", true),
+    open = vi.fn();
+  a.messageEvaluations = [
+    {
+      label: "error",
+      severity: "critica",
+      messageId: "pago-1",
+      issueType: "contradiccion",
+      issueSubtype: "cbu_no_autorizado",
+      note: "Revisar destino",
+    },
+  ];
+  b.messageEvaluations![0].messageId = "otro-2";
+  const r = report([a, b]);
+  r.suggestions = [
+    {
+      title: "Corregir cobros",
+      detail: "Comparar el destino",
+      impact: "",
+      parche_prompt: "Verificar cuenta 1234567890123456789012",
+      como_verificar: "Repetir con destino distinto",
+    },
+  ];
+  render(
+    <ReportView auditId="aud-prueba" report={r} onSelectConversation={open} />,
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Procesos y cobros a revisar 1" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Ver mensaje de cobro" }));
+  expect(open).toHaveBeenCalledWith(a, "pago-1");
+  fireEvent.click(screen.getByRole("button", { name: /Descargar guía/ }));
+  const [file, txt] = vi.mocked(triggerDownload).mock.calls.at(-1)!;
+  expect(file).toBe("guia-aud-prueba.txt");
+  for (const text of [
+    "pago-1",
+    "otro-2",
+    "No coincide",
+    "Repetir con destino distinto",
+    "[cuenta omitida]",
+    "Antes",
+  ])
+    expect(txt).toContain(text);
+  expect(txt).not.toContain("1234567890123456789012");
+});
+
+it("una regla citada que sí se cumplió no es una infracción", () => {
+  const c = chat("Correcta", true);
+  c.evaluation.rubric!.evidence = { policy: "m2" };
+  c.messageEvaluations = [
+    {
+      messageId: "m2",
+      issueSubtype: null,
+      issueType: null,
+      note: null,
+      label: "ok",
+      severity: null,
+    },
+  ];
+  render(<ReportView report={report([c])} auditId="ok" />);
+  expect(
+    screen.getByRole("button", { name: "Procesos y cobros a revisar 0" }),
+  ).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: /Descargar guía/ }));
+  expect(vi.mocked(triggerDownload).mock.calls.at(-1)![1]).toContain(
+    "Reglas o cobros para revisar · 0",
+  );
+});
+
+it("identifica las reglas locales en el reporte y la guía sin inferir satisfacción", () => {
+  const result = report([chat("Control", true)]);
+  render(<ReportView provider="reglas-local" report={result} auditId="a1" />);
+  expect(
+    screen.getByText(/Las reglas locales no infieren satisfacción/),
+  ).toBeVisible();
+  expect(screen.queryByText(/Inferida por IA/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /Descargar guía/ }));
+  expect(triggerDownload).toHaveBeenLastCalledWith(
+    "guia-a1.txt",
+    expect.stringContaining("Reglas locales · Sin IA"),
+    "text/plain;charset=utf-8",
+  );
+});
+
+it("agrupa por el resultado de mayor riesgo y permite contrastar un control correcto", () => {
+  const correct = chat("Control", true);
+  const ok = {
+    ...correct.messageEvaluations![0],
+    label: "ok",
+    severity: null,
+    issueType: null,
+    messageId: "msg1",
+    note: "Coincide con precios.json",
+  };
+  correct.messageEvaluations = [ok];
+  const mixed = chat("Error", true);
+  mixed.messageEvaluations!.push(ok);
+  const unknown = chat("Sin regla", true);
+  unknown.messageEvaluations = [];
+  const open = vi.fn();
+  render(
+    <ReportView
+      provider="reglas-local"
+      report={report([correct, mixed, unknown])}
+      onSelectConversation={open}
+    />,
+  );
+  expect(screen.getByRole("button", { name: "Errores 1" })).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Revisión manual 1" }),
+  ).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Coincidencias 1" }));
+  expect(screen.queryByText("Error")).toBeNull();
+  expect(screen.getByText("Coincide con precios.json")).toBeVisible();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Ver mensaje verificado de Control" }),
+  );
+  expect(open).toHaveBeenCalledWith(correct, "msg1");
 });

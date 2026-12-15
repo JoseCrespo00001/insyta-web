@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import {
+  BadgeCheck,
   Bell,
   CreditCard,
   Plug,
@@ -27,7 +28,13 @@ import { Input } from "@/components/ui/input";
 
 import { getInitials } from "@/lib/auth/session";
 import { useSessionUser } from "@/lib/auth/use-session";
-import { useDeleteLlmKey, useLlmKeys, useSetLlmKey } from "@/lib/queries";
+import { canEditProject } from "@/lib/projects/permissions";
+import {
+  useDeleteLlmKey,
+  useLlmKeys,
+  useMe,
+  useSetLlmKey,
+} from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
 import { TeamSection } from "./team-section";
@@ -57,6 +64,12 @@ export function PerfilView({
   // `initialSection` viene de ?section= (ej: el CTA del 402 apunta a
   // /perfil?section=extensiones, donde viven las API keys de LLM).
   const section = isSectionKey(initialSection) ? initialSection : "perfil";
+  const me = useMe();
+  const canManageProviders =
+    !me.isLoading && !me.error && canEditProject(me.data?.role);
+  const sections = SECTIONS.filter(
+    ({ key }) => key !== "extensiones" || canManageProviders,
+  );
 
   return (
     <div className="space-y-6">
@@ -67,7 +80,7 @@ export function PerfilView({
       <div className="space-y-6">
         <nav aria-label="Configuración">
           <div className="flex flex-wrap gap-2">
-            {SECTIONS.map(({ key, label, icon: Icon }) => (
+            {sections.map(({ key, label, icon: Icon }) => (
               <Link
                 key={key}
                 href={`/perfil?section=${key}`}
@@ -92,7 +105,19 @@ export function PerfilView({
           {section === "equipo" ? (
             <TeamSection initialProject={initialProject} />
           ) : null}
-          {section === "extensiones" ? <ApiKeyCard /> : null}
+          {section === "extensiones" &&
+            (me.isLoading ? (
+              <p role="status">Consultando permisos…</p>
+            ) : me.error ? (
+              <QueryError error={me.error} retry={() => void me.refetch()} />
+            ) : canManageProviders ? (
+              <ApiKeyCard />
+            ) : (
+              <Card className="p-5" role="status">
+                Tu rol no permite configurar proveedores de IA. Consultá con
+                quien administra la organización.
+              </Card>
+            ))}
           {section === "integraciones" ? <ExtensionesSection /> : null}
           {section === "notificaciones" ? <NotificacionesSection /> : null}
           {section === "facturacion" ? <FacturacionSection /> : null}
@@ -101,6 +126,22 @@ export function PerfilView({
     </div>
   );
 }
+
+const roleLabel: Record<string, string> = {
+  owner: "Propietario/a",
+  admin: "Administrador/a",
+  editor: "Editor/a",
+  member: "Integrante",
+  viewer: "Revisor/a",
+  reader: "Solo lectura",
+};
+
+const confirmationLabel = {
+  loading: "Consultando confirmación…",
+  confirmed: "Cuenta confirmada",
+  pending: "Confirmación pendiente",
+  unavailable: "Confirmación no disponible",
+};
 
 function PerfilSection() {
   const user = useSessionUser();
@@ -119,17 +160,35 @@ function PerfilSection() {
           <div className="min-w-0 [overflow-wrap:anywhere]">
             <p className="text-xl font-semibold">{user.name}</p>
             <p className="text-muted-foreground">{user.email}</p>
+            <div
+              role="status"
+              className="mt-2 flex flex-wrap items-center gap-2 text-sm"
+            >
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-full px-3 py-1 font-semibold",
+                  user.confirmation === "confirmed"
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-muted text-muted-foreground",
+                )}
+              >
+                {user.confirmation === "confirmed" && (
+                  <BadgeCheck aria-hidden className="size-4" />
+                )}
+                {confirmationLabel[user.confirmation]}
+              </span>
+              {user.confirmation === "confirmed" && (
+                <span className="text-muted-foreground">
+                  La confirmación puede ser automática.
+                </span>
+              )}
+            </div>
           </div>
         </div>
         <dl className="grid gap-4 sm:grid-cols-2" aria-live="polite">
           {[
             ["Organización", user.orgName],
-            [
-              "Rol",
-              user.role && user.role !== "unknown"
-                ? user.role
-                : "Sin verificar",
-            ],
+            ["Rol", roleLabel[user.role] ?? "Sin verificar"],
           ].map(([field, value]) => (
             <div key={field} className="rounded-2xl bg-muted p-4">
               <dt className="text-sm text-muted-foreground">{field}</dt>

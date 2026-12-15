@@ -375,7 +375,7 @@ export function ProjectDetailView({ projectId }: { projectId: string }) {
   const layout = "flex min-h-0 min-w-0 flex-1 flex-col gap-3";
   const panel =
     "mt-0 min-w-0 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain";
-  if (composing !== null) {
+  if (canEdit && composing !== null) {
     const backLabel =
       tab === "auditorias"
         ? "Volver a Auditorías"
@@ -453,6 +453,7 @@ export function ProjectDetailView({ projectId }: { projectId: string }) {
       >
         {chatState ?? (
           <ConversacionesTab
+            canEdit={canEdit}
             conversations={conversations}
             projectId={projectId}
             onToggle={toggleConversation}
@@ -468,6 +469,7 @@ export function ProjectDetailView({ projectId }: { projectId: string }) {
       <TabsContent value="auditorias" className={panel}>
         {auditState ?? (
           <AuditoriasTab
+            canEdit={canEdit}
             projectId={projectId}
             chats={chatState ? [] : conversations}
             audits={audits}

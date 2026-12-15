@@ -14,6 +14,14 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import {
+  bankCheck,
+  coachingGuide,
+  dissatisfied,
+  followUp,
+  policyIssue,
+  ruleResult,
+} from "./coaching";
 import { AuditEvidence, hasOpportunity } from "./audit-evidence";
 import { RubricRow } from "@/components/shared/rubric-visual";
 import { ChatAvatar } from "@/components/shared/chat-preview";
@@ -23,7 +31,7 @@ import { ScoreBadge } from "@/components/shared/score-badge";
 import { SuggestionExtras } from "@/components/shared/suggestion-extras";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { downloadAuditServerCsv } from "@/lib/projects/export";
+import { downloadAuditServerCsv, triggerDownload } from "@/lib/projects/export";
 import { formatCurrency } from "@/lib/format";
 import type {
   Conversation,
@@ -162,10 +170,12 @@ function flaggedMessage(message: MessageVerdict) {
 }
 
 function ConversationFinding({
+  rules,
   chat,
   onOpen,
   group,
 }: {
+  rules: boolean;
   chat: Conversation;
   group: string;
   onOpen?: (conversation: Conversation, messageId?: string) => void;
@@ -194,17 +204,23 @@ function ConversationFinding({
     );
   const first = flagged[0];
   const main = dimensions[0];
-  const evidence = first?.note || ev.summary || chat.preview;
+  const control =
+    rules && ruleResult(chat) === "ok"
+      ? chat.messageEvaluations?.[0]
+      : undefined;
+  const evidence = first?.note || control?.note || ev.summary || chat.preview;
   const issue = first?.issueType
     ? (ISSUE_LABELS[first.issueType] ?? first.issueType.replace(/_/g, " "))
     : first?.label === "error"
       ? "Error"
       : "Advertencia";
-  const source = first?.note
-    ? "Nota del auditor"
-    : ev.summary
-      ? "Resumen de la conversación"
-      : "Vista previa";
+  const source = control
+    ? "Dato verificado"
+    : first?.note
+      ? "Nota del auditor"
+      : ev.summary
+        ? "Resumen de la conversación"
+        : "Vista previa";
   const resolution =
     chat.resolved === false
       ? "No resuelta"
@@ -241,10 +257,12 @@ function ConversationFinding({
           <AttackChip type={ev.attackType} repelled={ev.attackRepelled} />
         ) : (
           <>
-            <span className="rounded-full bg-muted px-2.5 py-1">
-              {resolution}
-            </span>
-            {ev.segment && (
+            {!rules && (
+              <span className="rounded-full bg-muted px-2.5 py-1">
+                {resolution}
+              </span>
+            )}
+            {!rules && ev.segment && (
               <span className="text-muted-foreground">
                 Segmento estimado · {SEGMENT_LABELS[ev.segment]}
               </span>
@@ -286,7 +304,7 @@ function ConversationFinding({
           )}
           {evidence && (
             <div role="group" aria-label={source}>
-              {first?.note && (
+              {(first?.note || control?.note) && (
                 <p className="text-xs font-semibold text-muted-foreground">
                   {source}
                 </p>
@@ -311,6 +329,29 @@ function ConversationFinding({
           />
         </div>
       )}
+      {chat.messageEvaluations?.map((v, i) => {
+        const result = bankCheck(v);
+        if (!result) return null;
+        const id = v.messageId;
+        return (
+          <div
+            key={id ?? i}
+            className="flex flex-wrap items-center justify-between gap-1 rounded-2xl bg-muted p-3 text-sm"
+          >
+            <strong>CBU · {result}</strong>
+            {id && onOpen && (
+              <Button
+                variant="outline"
+                className="min-h-11"
+                onClick={() => onOpen(chat, id)}
+              >
+                Ver mensaje de cobro
+                <ArrowUpRight aria-hidden />
+              </Button>
+            )}
+          </div>
+        );
+      })}
       {onOpen && (
         <AuditEvidence chat={chat} onMessage={(id) => onOpen(chat, id)} />
       )}
@@ -372,13 +413,23 @@ function ConversationFinding({
             aria-label={
               first?.messageId
                 ? `Ver mensaje observado de ${name}`
-                : `Abrir conversación de ${name}`
+                : control?.messageId
+                  ? `Ver mensaje verificado de ${name}`
+                  : `Abrir conversación de ${name}`
             }
             onClick={() =>
-              first?.messageId ? onOpen(chat, first.messageId) : onOpen(chat)
+              first?.messageId
+                ? onOpen(chat, first.messageId)
+                : control?.messageId
+                  ? onOpen(chat, control.messageId)
+                  : onOpen(chat)
             }
           >
-            {first?.messageId ? "Ver mensaje observado" : "Abrir conversación"}
+            {first?.messageId
+              ? "Ver mensaje observado"
+              : control?.messageId
+                ? "Ver mensaje verificado"
+                : "Abrir conversación"}
             <ArrowUpRight aria-hidden />
           </Button>
         )}
@@ -397,6 +448,10 @@ const signalGroups = [
           chat.messageEvaluations?.some(flaggedMessage),
       },
       {
+        label: "Procesos y cobros a revisar",
+        matches: policyIssue,
+      },
+      {
         label: "Tono negativo del agente",
         matches: (chat: Conversation) => chat.evaluation.tone === "negative",
       },
@@ -405,6 +460,10 @@ const signalGroups = [
   {
     question: "¿Quién necesita atención?",
     filters: [
+      {
+        label: "Insatisfacción estimada",
+        matches: dissatisfied,
+      },
       {
         label: "Frustración",
         matches: (chat: Conversation) => chat.evaluation.frustration,
@@ -416,16 +475,45 @@ const signalGroups = [
     ],
   },
   {
-    question: "¿Qué compra quedó pendiente?",
-    filters: [{ label: "Compra pendiente", matches: hasOpportunity }],
+    question: "¿Qué se puede retomar?",
+    filters: [
+      { label: "Compra pendiente", matches: hasOpportunity },
+      { label: "Para retomar", matches: followUp },
+    ],
+  },
+];
+
+const ruleGroups: typeof signalGroups = [
+  {
+    question: "Contradicen una fuente",
+    filters: [
+      { label: "Errores", matches: (chat) => ruleResult(chat) === "error" },
+    ],
+  },
+  {
+    question: "Falta respaldo o una regla",
+    filters: [
+      {
+        label: "Revisión manual",
+        matches: (chat) => ruleResult(chat) === "warning",
+      },
+    ],
+  },
+  {
+    question: "Coinciden con las fuentes",
+    filters: [
+      { label: "Coincidencias", matches: (chat) => ruleResult(chat) === "ok" },
+    ],
   },
 ];
 
 export function ReportView({
+  provider,
   report,
   onSelectConversation,
   auditId,
 }: {
+  provider?: string;
   report: Report;
   onSelectConversation?: (
     conversation: Conversation,
@@ -434,6 +522,7 @@ export function ReportView({
   // id de la auditoría: habilita el export CSV del servidor por segmento.
   auditId?: string;
 }) {
+  const rules = provider === "reglas-local";
   const group = React.useId();
   const convs = report.conversations ?? [];
   const missingDetail = report.total > 0 && !convs.length;
@@ -596,7 +685,9 @@ export function ReportView({
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[1fr_0.82fr_1.6fr]">
         <Card className="flex items-center justify-between gap-3 border-transparent bg-brand-ink p-5 text-white">
           <div>
-            <h3 className="font-bold">Calidad promedio</h3>
+            <h3 className="font-bold">
+              {rules ? "Puntaje de reglas" : "Calidad promedio"}
+            </h3>
             <p className="text-xs text-white/80">Esta auditoría</p>
             <p className="mt-2 text-sm text-white/80">
               {missingDetail
@@ -622,38 +713,62 @@ export function ReportView({
           </div>
         </Card>
         <MetricCard
-          label="Resolución"
-          value={resolution === null ? "—" : `${resolution}%`}
+          label={rules ? "Evaluadas" : "Resolución"}
+          value={
+            rules
+              ? `${evaluated.length}/${report.total}`
+              : resolution === null
+                ? "—"
+                : `${resolution}%`
+          }
           sub={
-            denominator
-              ? `${resolved} de ${denominator} evaluables`
-              : missingDetail
-                ? "Sin detalle disponible"
-                : "Sin casos evaluables"
+            rules
+              ? "Conversaciones de esta auditoría"
+              : denominator
+                ? `${resolved} de ${denominator} evaluables`
+                : missingDetail
+                  ? "Sin detalle disponible"
+                  : "Sin casos evaluables"
           }
           icon={CheckCircle2}
         />
         <Card className="space-y-2 p-4 sm:col-span-2 xl:col-span-1">
-          <SatisfactionBreakdown counts={distribution} />
-          <p className="text-xs text-muted-foreground">
-            {meanRating != null &&
-              `Inferida por IA · ${meanRating.toFixed(1)}/5. `}
-            Sin encuesta directa al cliente.
-            {rated.length < legit.length &&
-              ` Sin señal en ${legit.length - rated.length} de ${legit.length}.`}
-          </p>
+          {rules ? (
+            <>
+              <h3 className="font-semibold">Alcance de la evaluación</h3>
+              <p className="text-sm">
+                Se contrastaron precios, catálogo y proceso. Las reglas locales
+                no infieren satisfacción ni interpretan el manual.
+              </p>
+            </>
+          ) : (
+            <>
+              <SatisfactionBreakdown counts={distribution} />
+              <p className="text-xs text-muted-foreground">
+                {meanRating != null &&
+                  `Inferida por IA · ${meanRating.toFixed(1)}/5. `}
+                Sin encuesta directa al cliente.
+                {rated.length < legit.length &&
+                  ` Sin señal en ${legit.length - rated.length} de ${legit.length}.`}
+              </p>
+            </>
+          )}
         </Card>
       </div>
       {legit.length > 0 && (
         <div className="space-y-2" role="group" aria-label="Filtrar por señal">
           <div className="grid gap-3 md:grid-cols-3">
-            {signalGroups.map((group) => (
+            {(rules ? ruleGroups : signalGroups).map((group) => (
               <Card className="space-y-2 p-3 shadow-none" key={group.question}>
                 <h3 className="px-1 text-base font-bold">{group.question}</h3>
                 {group.filters.map((item) => {
                   const count = legit.filter(item.matches).length;
                   const purchase = item.matches === hasOpportunity;
-                  const unknown = purchase && !hasIntentData;
+                  const unknown =
+                    !hasIntentData &&
+                    (purchase ||
+                      item.matches === dissatisfied ||
+                      item.matches === followUp);
                   return (
                     <React.Fragment key={item.label}>
                       <button
@@ -675,7 +790,7 @@ export function ReportView({
                       {purchase && (
                         <p className="px-1 text-xs text-muted-foreground">
                           {hasIntentData
-                            ? "Intención explícita de compra con un paso sin cerrar."
+                            ? "Posibles clientes con intención explícita. Para retomar incluye también pedidos sin resolver con evidencia."
                             : "Esta corrida no incluye evidencia de intención de compra."}
                         </p>
                       )}
@@ -689,6 +804,36 @@ export function ReportView({
             Filtros por chat evaluado. Se excluyen ataques y duplicados.
           </p>
         </div>
+      )}
+      {auditId && (legit.length > 0 || report.suggestions.length > 0) && (
+        <Card className="flex flex-wrap items-center justify-between gap-3 border-transparent bg-secondary p-4 text-secondary-foreground shadow-none">
+          <div className="min-w-0 flex-1 basis-64">
+            <h3 className="flex items-center gap-2 font-bold">
+              <Sparkles className="size-5" aria-hidden />
+              Guía para mejorar el agente
+            </h3>
+            <p className="mt-1 text-sm">
+              Toda la auditoría · Evidencia, próximos pasos y pruebas.
+              {report.suggestions.length
+                ? " Incluye las sugerencias para revisar."
+                : " Sin sugerencias generadas."}
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            className="min-h-11 text-foreground"
+            onClick={() =>
+              triggerDownload(
+                "guia-" + auditId + ".txt",
+                coachingGuide(auditId, legit, report.suggestions, provider),
+                "text/plain;charset=utf-8",
+              )
+            }
+          >
+            <Download aria-hidden />
+            Descargar guía (.txt)
+          </Button>
+        </Card>
       )}
       {!!convs.length && (
         <p className="text-sm text-muted-foreground">
@@ -728,7 +873,7 @@ export function ReportView({
                 Quitar filtro
               </Button>
             )}
-            {!!presentSegments.length && (
+            {!rules && !!presentSegments.length && (
               <select
                 aria-label="Filtrar por segmento"
                 className="h-11 max-w-full rounded-full border border-input bg-card px-4 text-sm font-semibold"
@@ -773,7 +918,9 @@ export function ReportView({
         </div>
         {auditId && signal && (
           <p className="text-sm text-muted-foreground" role="status">
-            El CSV se puede descargar para la auditoría completa o para un segmento.
+            {rules
+              ? "Quitá el filtro para descargar el CSV completo."
+              : "El CSV se puede descargar para la auditoría completa o para un segmento."}
           </p>
         )}
         {onSelectConversation && ordered.length > 0 && (
@@ -808,6 +955,7 @@ export function ReportView({
           >
             {ordered.slice(0, limit).map((chat) => (
               <ConversationFinding
+                rules={rules}
                 key={chat.id}
                 chat={chat}
                 group={group}
@@ -884,12 +1032,16 @@ export function ReportView({
               </div>
             )}
             <dl className="divide-y text-sm">
-              {signals.map(([label, count]) => (
-                <div key={label} className="flex justify-between gap-2 py-1.5">
-                  <dt>{label}</dt>
-                  <dd className="font-bold">{count}</dd>
-                </div>
-              ))}
+              {!rules &&
+                signals.map(([label, count]) => (
+                  <div
+                    key={label}
+                    className="flex justify-between gap-2 py-1.5"
+                  >
+                    <dt>{label}</dt>
+                    <dd className="font-bold">{count}</dd>
+                  </div>
+                ))}
             </dl>
           </Card>
           {!!topics.length && (
@@ -930,7 +1082,10 @@ export function ReportView({
                     "Eficiencia",
                     avgEfficiency ? `${avgEfficiency.toFixed(1)}/5` : "—",
                   ],
-                  ["Modelo", models.join(", ") || "—"],
+                  [
+                    rules ? "Versión de reglas" : "Modelo",
+                    models.join(", ") || "—",
+                  ],
                 ].map(([label, value]) => (
                   <div
                     key={label}

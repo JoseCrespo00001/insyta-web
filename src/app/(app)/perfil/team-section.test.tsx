@@ -38,6 +38,7 @@ function setup(admin = true, project = "p2") {
   });
   const fetch = vi.spyOn(apiModule, "apiFetch").mockResolvedValue({
     members: [{ id: "u1", name: "Ana" }],
+    readers: [{ id: "u2", name: "Bruno" }],
     currentUserId: "u1",
     canDistribute: admin,
   });
@@ -114,4 +115,15 @@ it("no sustituye el proyecto solicitado por otro si falta el acceso", async () =
     /proyecto solicitado/,
   );
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it("muestra por separado el permiso de revisión y el de solo lectura", async () => {
+  setup(false);
+  expect(await screen.findByText("Personas con acceso · 2")).toBeVisible();
+  expect(screen.getByText("Solo lectura").closest("li")).toHaveTextContent(
+    "Bruno",
+  );
+  expect(screen.getByText("Puede revisar").closest("li")).toHaveTextContent(
+    "Ana (vos)",
+  );
 });

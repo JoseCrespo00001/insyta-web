@@ -455,3 +455,34 @@ it("distingue un tablero vacío de un filtro sin coincidencias", async () => {
   expect(screen.queryByRole("textbox", { name: "Buscar chat o responsable" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Limpiar filtros" })).toBeNull();
 });
+
+it("permite leer notas pero bloquea cambios si se pierde el permiso de revisión", async () => {
+  mount({
+    ...board,
+    members: [members[1]],
+    cards: [
+      {
+        ...card,
+        notes: [
+          {
+            authorId: "c",
+            authorName: "Carla",
+            text: "Ya lo revisé",
+            createdAt: "2026-01-01T00:00:00Z",
+          },
+        ],
+      },
+    ],
+  }).mockResolvedValueOnce(response({ messages: [] }));
+  const open = await screen.findByRole("button", {
+    name: "Abrir revisión de Lucía",
+  });
+  expect(open).toHaveAttribute("draggable", "false");
+  expect(screen.queryByLabelText("Estado de Lucía")).toBeNull();
+  fireEvent.click(open);
+  expect(await screen.findByText("Ya lo revisé")).toBeVisible();
+  expect(screen.getByText(/Solo lectura/)).toBeVisible();
+  expect(screen.queryByLabelText("Nota interna")).toBeNull();
+  expect(screen.queryByText("Marcar revisada")).toBeNull();
+  expect(screen.queryByText("Pasar revisión")).toBeNull();
+});

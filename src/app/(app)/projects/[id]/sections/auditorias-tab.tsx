@@ -24,11 +24,13 @@ import type { Audit, Report, Conversation } from "@/lib/projects/types";
 export function AuditoriasTab({
   audits,
   chats,
+  canEdit,
   projectId,
   onNewAudit,
 }: {
   audits: Audit[];
   chats: Conversation[];
+  canEdit?: boolean;
   projectId: string;
   onNewAudit: () => void;
 }) {
@@ -54,6 +56,8 @@ export function AuditoriasTab({
   // Detalle real: GET /audits/{id} compone el report completo (conversaciones +
   // evaluations + verdicts por mensaje). La lista solo trae el resumen.
   const { data: auditDetail, error, refetch } = useAudit(viewing?.id ?? "");
+  const provider = auditDetail?.provider ?? viewing?.provider;
+  const rules = provider === "reglas-local";
   const viewingReport: Report = ((
     auditDetail as { report?: Report } | undefined
   )?.report ?? viewing?.report) as Report;
@@ -120,13 +124,23 @@ export function AuditoriasTab({
               <p className="text-sm text-muted-foreground">
                 {viewing.conversationCount} conversaciones ·{" "}
                 {formatDateTime(viewing.createdAt)}
+                {rules && " · Reglas locales · Sin IA"}
+                {viewing.status === "active" && (
+                  <>
+                    {" "}
+                    · {viewing.evaluatedCount} de {viewing.conversationCount}{" "}
+                    evaluadas
+                  </>
+                )}
               </p>
             </div>
             {auditDetail &&
               !error &&
               viewing.status !== "running" &&
               viewing.status !== "failed" && (
-                <ReportActions audit={{ ...viewing, report: viewingReport }} />
+                <ReportActions
+                  audit={{ ...viewing, provider, report: viewingReport }}
+                />
               )}
           </div>
           {viewing.status === "failed" ? (
@@ -187,6 +201,7 @@ export function AuditoriasTab({
                   >
                     <ReportView
                       key={viewing.id}
+                      provider={provider}
                       report={viewingReport}
                       onSelectConversation={(conversation, messageId) =>
                         setSelection({
@@ -222,10 +237,12 @@ export function AuditoriasTab({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">Historial de auditorías</p>
-        <Button onClick={onNewAudit}>
-          <Plus className="h-4 w-4" />
-          Nueva auditoría
-        </Button>
+        {canEdit && (
+          <Button onClick={onNewAudit}>
+            <Plus className="h-4 w-4" />
+            Nueva auditoría
+          </Button>
+        )}
       </div>
 
       <PersonalAuditPanel projectId={projectId} chats={chats} />
@@ -237,7 +254,9 @@ export function AuditoriasTab({
               <ClipboardList className="h-6 w-6 text-brand-text" />
             </div>
             <p className="text-sm text-muted-foreground">
-              Elegí las conversaciones a evaluar.
+              {canEdit
+                ? "Elegí las conversaciones a evaluar."
+                : "Todavía no hay auditorías."}
             </p>
           </CardContent>
         </Card>
@@ -303,9 +322,11 @@ export function AuditoriasTab({
                   </p>
                 ) : (
                   <span className="text-sm text-muted-foreground">
-                    {`${a.report.satisfaction?.satisfecho ?? 0} satisfechas · ${
-                      a.report.total ?? a.conversationCount
-                    } auditadas`}
+                    {a.provider === "reglas-local"
+                      ? `Reglas locales · Sin IA · ${a.evaluatedCount} de ${a.conversationCount} evaluadas`
+                      : `${a.report.satisfaction?.satisfecho ?? 0} satisfechas · ${
+                          a.report.total ?? a.conversationCount
+                        } auditadas`}
                   </span>
                 )}
                 <div className="flex flex-wrap justify-end gap-2">

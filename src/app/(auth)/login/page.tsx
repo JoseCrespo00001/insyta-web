@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { PasswordInput, SubmitButton } from "../auth-controls";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { hebraEmail, isLocalDemo } from "@/lib/local-demo";
 import { api } from "@/lib/api";
 import { loginDestination } from "@/lib/auth/login-destination";
 import { createClient } from "@/utils/supabase/client";
@@ -58,6 +59,13 @@ export default function LoginPage() {
   React.useEffect(() => {
     const url = new URL(window.location.href);
     setInvited(url.searchParams.get("next") === "/invitacion");
+    if (
+      isLocalDemo(url.host) &&
+      url.searchParams.get("next") === "/perfil?section=equipo"
+    ) {
+      const preset = hebraEmail(url.searchParams.get("hebra"));
+      if (preset && email.current) email.current.value = preset;
+    }
     if (!url.searchParams.has("error")) return;
     setError({
       message:

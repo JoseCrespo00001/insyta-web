@@ -22,12 +22,14 @@ import {
 
 export function ReviewDetail({
   board,
+  canReview,
   card,
   change,
   conversation,
   close,
 }: Controls & {
   card: ReviewCard;
+  canReview: boolean;
   conversation?: Conversation;
   close: () => void;
 }) {
@@ -48,7 +50,7 @@ export function ReviewDetail({
     node?.focus({ preventScroll: true });
     node?.scrollIntoView?.({ block: "center" });
   }
-  const own = card.assigneeId === board.currentUserId;
+  const own = canReview && card.assigneeId === board.currentUserId;
   const done = card.stage === "done";
   return (
     <div className="min-w-0 space-y-3 [overflow-wrap:anywhere]">
@@ -135,7 +137,9 @@ export function ReviewDetail({
                 <span className="text-sm">{stages[card.stage]}</span>
               )}
             </div>
-            <Transfer key={card.assigneeId} {...{ card, board, change }} />
+            {canReview && (
+              <Transfer key={card.assigneeId} {...{ card, board, change }} />
+            )}
             {card.recoveries?.map((entry, i) => (
               <p className="text-sm" key={i}>
                 {entry.authorName} · {formatDateTime(entry.createdAt)}
@@ -204,29 +208,31 @@ export function ReviewDetail({
                 <p className="whitespace-pre-wrap">{note.text}</p>
               </div>
             ))}
-            <form
-              className="space-y-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (!draft.trim() || change.isPending) return;
-                change.mutate(
-                  { id: card.id, version: card.version, text: draft.trim() },
-                  { onSuccess: () => setDraft("") },
-                );
-              }}
-            >
-              <Textarea
-                aria-label="Nota interna"
-                maxLength={2000}
-                placeholder="Escribí para tu equipo"
-                disabled={change.isPending}
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-              />
-              <Button disabled={change.isPending || !draft.trim()}>
-                Agregar nota
-              </Button>
-            </form>
+            {canReview && (
+              <form
+                className="space-y-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (!draft.trim() || change.isPending) return;
+                  change.mutate(
+                    { id: card.id, version: card.version, text: draft.trim() },
+                    { onSuccess: () => setDraft("") },
+                  );
+                }}
+              >
+                <Textarea
+                  aria-label="Nota interna"
+                  maxLength={2000}
+                  placeholder="Escribí para tu equipo"
+                  disabled={change.isPending}
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                />
+                <Button disabled={change.isPending || !draft.trim()}>
+                  Agregar nota
+                </Button>
+              </form>
+            )}
           </Card>
         </div>
       </div>

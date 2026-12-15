@@ -29,6 +29,7 @@ export type ProjectReviewers = {
   currentUserId: string;
   canDistribute: boolean;
   members: { id: string; name: string }[];
+  readers?: { id: string; name: string }[];
 };
 export type Board = ProjectReviewers & {
   version: number;

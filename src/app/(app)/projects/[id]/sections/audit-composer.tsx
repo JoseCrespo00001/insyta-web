@@ -37,6 +37,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { isLocalDemo } from "@/lib/local-demo";
+import { instagramSelection } from "@/lib/projects/instagram-selection";
 import { ApiError } from "@/lib/api";
 import {
   reviewShare,
@@ -140,6 +142,7 @@ export function AuditComposer({
     else applySupervisor(id);
   }
 
+  const [reading, setReading] = React.useState(false);
   const [picked, setPicked] = React.useState<Set<string>>(
     () => new Set(initialSelectedIds),
   );
@@ -153,15 +156,30 @@ export function AuditComposer({
   const keys = useLlmKeys();
   const hasKey = (id: string) =>
     keys.data?.some((k) => k.provider === id && k.configured);
+  const [local, setLocal] = React.useState(false);
+  React.useEffect(() => setLocal(isLocalDemo(location.host)), []);
   const provider =
     choice ??
-    (!hasKey("anthropic") && hasKey("deepseek") ? "deepseek" : "anthropic");
-  const configured = hasKey(provider);
+    (hasKey("deepseek") && (local || !hasKey("anthropic"))
+      ? "deepseek"
+      : "anthropic");
+  const rules = provider === "reglas-local";
+  const configured = rules
+    ? local &&
+      ["precios", "catalogo", "proceso"].every((key) => {
+        const doc = supervisor?.attachedData?.[key];
+        return (
+          !!doc &&
+          typeof doc === "object" &&
+          !Array.isArray(doc) &&
+          Object.keys(doc).length > 0
+        );
+      })
+    : !keys.isPending && !keys.isError && hasKey(provider);
   const canRun =
     !pending &&
+    !reading &&
     selectedCount > 0 &&
-    !keys.isError &&
-    !keys.isPending &&
     configured === true &&
     !staleTeam &&
     !staleSupervisor &&
@@ -224,13 +242,17 @@ export function AuditComposer({
               </p>
             )}
           </div>
-          {configured && !keys.isError && selectedCount > 0 && (
+          {configured && selectedCount > 0 && (
             <div
               className="text-sm font-semibold text-muted-foreground sm:text-right"
               role="status"
               id="audit-summary"
             >
-              <p>Se enviarán a {providerName}</p>
+              <p>
+                {rules
+                  ? "Reglas locales · Sin IA"
+                  : `Se enviarán a ${providerName}`}
+              </p>
               <p>{teamSummary}</p>
             </div>
           )}
@@ -239,7 +261,7 @@ export function AuditComposer({
               if (!canRun) return;
               onRun({
                 name,
-                objective,
+                objective: rules ? "" : objective,
                 provider,
                 supervisorId,
                 conversationIds: selectedIds,
@@ -247,8 +269,8 @@ export function AuditComposer({
                 ...(previousApi && chooseTeamAfter
                   ? { chooseTeamAfter: true }
                   : {}),
-                emphasis: criteria,
-                freeText: instructions,
+                emphasis: rules ? [] : criteria,
+                freeText: rules ? "" : instructions,
               });
             }}
             disabled={!canRun}
@@ -270,7 +292,7 @@ export function AuditComposer({
           <div className="min-w-0 space-y-3 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
             <Card className="space-y-3 border-transparent bg-brand-ink p-4 text-white">
               <h3 className="font-bold" id="audit-provider">
-                Proveedor de IA
+                {local ? "Método de evaluación" : "Proveedor de IA"}
               </h3>
               <div
                 role="group"
@@ -293,8 +315,28 @@ export function AuditComposer({
                     {id === "anthropic" ? "Anthropic" : "DeepSeek"}
                   </Button>
                 ))}
+                {local && (
+                  <Button
+                    variant={rules ? "default" : "ghost"}
+                    size="pill"
+                    aria-pressed={rules}
+                    disabled={pending}
+                    onClick={() => setProvider("reglas-local")}
+                    className={cn(
+                      "col-span-2",
+                      !rules && "bg-white/10 text-white",
+                    )}
+                  >
+                    Reglas locales
+                  </Button>
+                )}
               </div>
-              {keys.isPending ? (
+              {rules ? (
+                <p className="text-sm">
+                  Se cotejan los datos del comercio sin IA ni envío externo. Las
+                  reglas no interpretan el manual ni las instrucciones libres.
+                </p>
+              ) : keys.isPending ? (
                 <p role="status" className="text-sm">
                   Verificando el proveedor…
                 </p>
@@ -475,6 +517,16 @@ export function AuditComposer({
                     </Button>
                   </div>
                 </div>
+              ) : rules ? (
+                <p
+                  id="audit-criteria-summary"
+                  className="text-sm text-muted-foreground"
+                  role="status"
+                >
+                  {configured
+                    ? "Fuentes listas · Precios, catálogo y proceso."
+                    : "Elegí un supervisor con precios.json, catalogo.json y proceso.json completos."}
+                </p>
               ) : (
                 <p className="text-sm text-muted-foreground">
                   {supervisor
@@ -490,7 +542,7 @@ export function AuditComposer({
                 </p>
               )}
 
-              <div className="space-y-2">
+              <div hidden={rules} className="space-y-2">
                 <Label htmlFor="audit-objective" className="font-bold">
                   Propósito de la conversación
                 </Label>
@@ -522,12 +574,12 @@ export function AuditComposer({
                 </Select>
               </div>
 
-              <details className="group/rules border-t pt-2">
+              <details hidden={rules} className="group/rules border-t pt-2">
                 <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl px-1 text-sm font-bold">
                   <span className="min-w-0">
                     Criterios de revisión
                     <span
-                      id="audit-criteria-summary"
+                      id={rules ? undefined : "audit-criteria-summary"}
                       className="block font-medium text-muted-foreground [overflow-wrap:anywhere]"
                     >
                       {criterionNames.length
@@ -600,8 +652,10 @@ export function AuditComposer({
                 <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl px-1 text-sm font-bold">
                   <SlidersHorizontal aria-hidden className="size-4 shrink-0" />
                   <span className="min-w-0">
-                    Nombre e instrucciones
-                    {instructions && (
+                    {rules
+                      ? "Nombre de la auditoría"
+                      : "Nombre e instrucciones"}
+                    {!rules && instructions && (
                       <span className="block truncate font-medium text-muted-foreground">
                         Con instrucciones
                       </span>
@@ -624,24 +678,28 @@ export function AuditComposer({
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                   />
-                  <Label htmlFor="audit-details">
-                    Instrucciones adicionales
-                  </Label>
-                  <Textarea
-                    id="audit-details"
-                    className="rounded-2xl"
-                    placeholder="Qué revisar en las respuestas…"
-                    value={freeText}
-                    onChange={(e) =>
-                      setChanges({ ...changes, freeText: e.target.value })
-                    }
-                    rows={3}
-                  />
-                  {!freeText.trim() && defaults.freeText && (
-                    <p className="text-sm text-muted-foreground">
-                      Si dejás este campo vacío se usarán las instrucciones del
-                      supervisor.
-                    </p>
+                  {!rules && (
+                    <>
+                      <Label htmlFor="audit-details">
+                        Instrucciones adicionales
+                      </Label>
+                      <Textarea
+                        id="audit-details"
+                        className="rounded-2xl"
+                        placeholder="Qué revisar en las respuestas…"
+                        value={freeText}
+                        onChange={(e) =>
+                          setChanges({ ...changes, freeText: e.target.value })
+                        }
+                        rows={3}
+                      />
+                      {!freeText.trim() && defaults.freeText && (
+                        <p className="text-sm text-muted-foreground">
+                          Si dejás este campo vacío se usarán las instrucciones
+                          del supervisor.
+                        </p>
+                      )}
+                    </>
                   )}
                 </fieldset>
               </details>
@@ -831,7 +889,10 @@ export function AuditComposer({
             picked={picked}
             selectedIds={selectedIds}
             setPicked={setPicked}
-            pending={pending}
+            local={local}
+            reading={reading}
+            setReading={setReading}
+            pending={pending || reading}
           />
         </div>
       </div>
@@ -844,15 +905,38 @@ function ConversationPicker({
   picked,
   selectedIds,
   setPicked,
+  local,
+  reading,
+  setReading,
   pending,
 }: {
   conversations: Conversation[];
   picked: Set<string>;
   selectedIds: string[];
+  local: boolean;
+  reading: boolean;
+  setReading: (value: boolean) => void;
   setPicked: React.Dispatch<React.SetStateAction<Set<string>>>;
   pending: boolean;
 }) {
   const search = React.useRef<HTMLInputElement>(null);
+  const list = React.useRef<HTMLInputElement>(null);
+  const [listError, setListError] = React.useState("");
+  async function selectFromFile(file: File) {
+    setListError("");
+    setReading(true);
+    try {
+      if (file.size > 1024 * 1024) throw new Error("La lista supera 1 MiB.");
+      setPicked(instagramSelection(await file.text(), conversations));
+      filterChats("", true);
+    } catch (error) {
+      setListError(
+        error instanceof Error ? error.message : "No se pudo leer la lista.",
+      );
+    } finally {
+      setReading(false);
+    }
+  }
   const selectedCount = selectedIds.length;
   const staleChats = picked.size !== selectedCount;
   const [query, setQuery] = React.useState("");
@@ -943,6 +1027,40 @@ function ConversationPicker({
         </p>
       ) : (
         <>
+          {local && conversations.some((c) => c.platform === "instagram") && (
+            <div className="space-y-1">
+              <input
+                hidden
+                ref={list}
+                type="file"
+                accept=".csv"
+                aria-label="Lista de selección CSV"
+                disabled={pending}
+                onChange={(event) => {
+                  const file = event.currentTarget.files?.[0];
+                  event.currentTarget.value = "";
+                  if (file) void selectFromFile(file);
+                }}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                disabled={pending}
+                onClick={() => list.current?.click()}
+              >
+                {reading ? "Leyendo lista…" : "Seleccionar desde CSV"}
+              </Button>
+              <p className="text-sm text-muted-foreground">
+                Reemplazá la selección por nombre exacto con
+                seleccion-defensa.csv. El archivo queda en este navegador.
+              </p>
+              {listError && (
+                <p role="alert" className="text-sm">
+                  {listError} Se conservó la selección anterior.
+                </p>
+              )}
+            </div>
+          )}
           <div className="relative">
             <Search
               aria-hidden

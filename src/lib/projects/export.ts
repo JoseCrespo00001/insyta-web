@@ -1,6 +1,6 @@
 import { slugify } from "@/lib/format";
 import { authHeader } from "@/lib/api";
-import type { Audit } from "./types";
+import type { Audit, Conversation } from "./types";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -39,7 +39,11 @@ export async function downloadClientsCsv(projectId: string) {
   triggerDownload(`clientes_${projectId}.csv`, text, "text/csv");
 }
 
-function triggerDownload(filename: string, content: string, mime: string) {
+export function triggerDownload(
+  filename: string,
+  content: string,
+  mime: string,
+) {
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -51,11 +55,40 @@ function triggerDownload(filename: string, content: string, mime: string) {
   URL.revokeObjectURL(url);
 }
 
+// El adaptador de pantalla completa señales ausentes con valores por defecto.
+// Las reglas comerciales no miden estas dimensiones.
+function exportChat(chat: Conversation) {
+  return {
+    ...chat,
+    satisfaction: null,
+    evaluation: {
+      ...chat.evaluation,
+      resolution: chat.resolved,
+      satisfaction: null,
+      tone: null,
+      frustration: null,
+      escalated: null,
+      efficiency: null,
+      scopeViolation: null,
+    },
+  };
+}
+
 /** Reporte completo de la auditoría como JSON. */
 export function downloadAuditJson(audit: Audit) {
+  const report =
+    audit.provider === "reglas-local"
+      ? {
+          ...audit.report,
+          satisfaction: null,
+          escalations: null,
+          conversations: audit.report.conversations.map(exportChat),
+          failing: audit.report.failing.map(exportChat),
+        }
+      : audit.report;
   triggerDownload(
     `${slugify(audit.name)}.json`,
-    JSON.stringify(audit, null, 2),
+    JSON.stringify({ ...audit, report }, null, 2),
     "application/json",
   );
 }
@@ -82,16 +115,19 @@ export function downloadAuditCsv(audit: Audit) {
     "trace_id",
   ];
   const rows = audit.report.conversations.map((c) => {
-    const e = c.evaluation;
+    const e =
+      audit.provider === "reglas-local"
+        ? exportChat(c).evaluation
+        : c.evaluation;
     return [
       c.externalId,
       c.contactName,
       e.topic,
-      e.resolution ? "sí" : "no",
-      String(e.satisfaction),
-      e.tone,
-      e.frustration ? "sí" : "no",
-      e.escalated ? "sí" : "no",
+      e.resolution == null ? "" : e.resolution ? "sí" : "no",
+      e.satisfaction == null ? "" : String(e.satisfaction),
+      e.tone ?? "",
+      e.frustration == null ? "" : e.frustration ? "sí" : "no",
+      e.escalated == null ? "" : e.escalated ? "sí" : "no",
       c.score == null ? "" : String(c.score),
       e.costUsd.toFixed(4),
       String(e.tokensInput + e.tokensOutput),

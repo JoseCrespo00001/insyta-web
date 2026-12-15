@@ -7,6 +7,7 @@ import ProjectDetailPage from "../page";
 import { ProjectDetailView } from "../project-detail-view";
 import { ConversacionesTab } from "./conversaciones-tab";
 
+const me = vi.hoisted(() => vi.fn());
 const { run, dataset, reviewers, audits, detail } = vi.hoisted(() => ({
   run: vi.fn(),
   reviewers: vi.fn(),
@@ -48,7 +49,7 @@ vi.mock("@/lib/queries/reviews", async (load) => ({
 }));
 vi.mock("@/lib/queries", () => ({
   useConversations: () => ({ data: dataset }),
-  useMe: () => ({ data: { userId: "bruno", orgId: "norte" } }),
+  useMe: me,
   useConversation: (id: string) => ({
     data: {
       public_id: id,
@@ -93,6 +94,9 @@ vi.mock("@/lib/queries", () => ({
 
 // Next actualiza useSearchParams cuando se navega con el historial nativo.
 beforeEach(() => {
+  me.mockReturnValue({
+    data: { userId: "bruno", orgId: "norte", role: "owner" },
+  });
   audits.mockReturnValue({ data: [] });
   detail.mockReturnValue({});
   reviewers.mockReturnValue({
@@ -152,7 +156,9 @@ it.each([
 it("normaliza un enlace retirado y conserva el resto de la consulta", async () => {
   await openProject("flujos&q=envios");
   expect(location.search).toBe("?tab=conversaciones&q=envios");
-  expect(screen.getByRole("tabpanel", { name: "Conversaciones" })).toBeVisible();
+  expect(
+    screen.getByRole("tabpanel", { name: "Conversaciones" }),
+  ).toBeVisible();
   expect(screen.getAllByRole("tab")).toHaveLength(4);
 });
 
@@ -217,6 +223,7 @@ it("selecciona y audita solo chats visibles, aun si el filtro encuentra la últi
   render(
     <QueryClientProvider client={new QueryClient()}>
       <ConversacionesTab
+        canEdit
         conversations={chats}
         projectId="p"
         projectName="Prueba"
@@ -489,3 +496,24 @@ it("abre la evidencia de compra de la corrida en el mensaje exacto", async () =>
     screen.getByText("Consulta del chat c1").closest("button"),
   ).toHaveAttribute("aria-expanded", "true");
 });
+
+it.each(["viewer", "reader"])(
+  "mantiene Kanban sin ofrecer importar, borrar o auditar como %s",
+  async (role) => {
+    me.mockReturnValue({ data: { role } });
+    await openProject("conversaciones&compose=c0");
+    expect(screen.getByRole("link", { name: "Kanban" })).toBeVisible();
+    expect(screen.queryByText("Importar Instagram")).toBeNull();
+    expect(screen.queryByText("Nueva auditoría")).toBeNull();
+    expect(screen.queryByLabelText(/Eliminar carga/)).toBeNull();
+    expect(screen.queryByText("Seleccionar visibles")).toBeNull();
+    openFirst();
+    expect(screen.queryByLabelText("Eliminar conversación")).toBeNull();
+    expect(screen.queryByText("Auditar")).toBeNull();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Auditorías" }), {
+      button: 0,
+    });
+    expect(await screen.findByText("Historial de auditorías")).toBeVisible();
+    expect(screen.queryByText("Nueva auditoría")).toBeNull();
+  },
+);

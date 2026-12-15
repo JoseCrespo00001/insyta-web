@@ -74,6 +74,14 @@ it.each(guides)(
       "Preguntas y criterios de revisión",
     );
     expect(question.value).toContain(guide.question);
+    expect(question.value).toContain("insatisfacción");
+    expect(question.value).toContain("Sin plazo, dejalo por definir");
+    expect(screen.getByLabelText("CBU de cobro autorizados")).toHaveValue("");
+    expect(screen.getByLabelText("Pasos obligatorios")).toHaveValue("");
+    expect(screen.getByLabelText("Pasos obligatorios")).toHaveAttribute(
+      "placeholder",
+      guide.steps,
+    );
     expect(hooks.create).not.toHaveBeenCalled();
     expect(hooks.update).not.toHaveBeenCalled();
     expect(
@@ -344,4 +352,207 @@ it("un lector ve los supervisores y ejemplos sin controles de escritura", () => 
       name: /^(Editar |Eliminar |Usar guía de |Nuevo supervisor)/,
     }),
   ).toBeNull();
+});
+
+// Mismos bloques sintéticos que en tests/test_validator_cbu.py de la API.
+const validCbu = "0170099222000006779737";
+
+function fill(label: string, value: string) {
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+}
+
+it("guarda la fuente de cobro como texto y los pasos en orden junto al catálogo", async () => {
+  render(<SupervisorManager />);
+  click("Usar guía de Seguimiento comercial");
+  fill("CBU de cobro autorizados", validCbu + "\n" + validCbu);
+  fill("Pasos obligatorios", " Confirmar monto\n\nFacilitar el pago ");
+  attach("precios.json", '{"sopa":900}');
+  await screen.findByRole("button", { name: "Quitar precios" });
+  click("Crear supervisor");
+  await screen.findByText("Del supervisor al reporte");
+  expect(hooks.create).toHaveBeenCalledWith(
+    "p1",
+    expect.objectContaining({
+      attachedData: {
+        ...saved.attachedData,
+        proceso: {
+          cbu_autorizados: [validCbu],
+          pasos_obligatorios: ["Confirmar monto", "Facilitar el pago"],
+        },
+      },
+    }),
+  );
+});
+
+it("bloquea formatos incorrectos y errores en ambos verificadores sin mostrar el CBU", () => {
+  render(<SupervisorManager />);
+  click("Usar guía de Reservas");
+  const save = screen.getByRole("button", { name: "Crear supervisor" });
+  const cbu = screen.getByLabelText("CBU de cobro autorizados");
+  for (const invalid of [
+    "123",
+    "a" + validCbu.slice(1),
+    validCbu.slice(0, 7) + "3" + validCbu.slice(8),
+    validCbu.slice(0, -1) + "9",
+  ]) {
+    fill("CBU de cobro autorizados", validCbu + "\n" + invalid);
+    expect(cbu).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("alert")).toHaveTextContent("línea 2");
+    expect(screen.getByRole("alert")).not.toHaveTextContent(invalid);
+    expect(save).toBeDisabled();
+  }
+  fill("CBU de cobro autorizados", "");
+  expect(save).toBeEnabled();
+  expect(hooks.create).not.toHaveBeenCalled();
+});
+
+it("edita y quita listas sin repetirlas ni sobrescribir datos del proyecto", async () => {
+  const attachedData = {
+    ...saved.attachedData,
+    cobros: {
+      moneda: "ARS",
+      cbu_autorizados: [validCbu],
+      pasos_obligatorios: ["Pedir zona", "Confirmar envío"],
+    },
+  };
+  hooks.supervisors.mockReturnValue({
+    data: [{ ...saved, attachedData, attachedKeys: Object.keys(attachedData) }],
+  });
+  render(<SupervisorManager />);
+  click("Editar Atención");
+  expect(screen.getByLabelText("CBU de cobro autorizados")).toHaveValue(
+    validCbu,
+  );
+  expect(screen.getByLabelText("Pasos obligatorios")).toHaveValue(
+    "Pedir zona\nConfirmar envío",
+  );
+  expect(
+    screen.queryByRole("button", { name: "Quitar cbu_autorizados" }),
+  ).toBeNull();
+  attach("alternativo.json", '{"cbu_autorizados":["otro"]}');
+  expect(await screen.findByRole("alert")).toHaveTextContent("Ya existe");
+  fill("CBU de cobro autorizados", "");
+  fill("Pasos obligatorios", "Confirmar envío");
+  click("Guardar cambios");
+  await screen.findByText("Del supervisor al reporte");
+  expect(hooks.update).toHaveBeenCalledWith(
+    expect.objectContaining({
+      attachedData: {
+        ...saved.attachedData,
+        cobros: { moneda: "ARS", pasos_obligatorios: ["Confirmar envío"] },
+      },
+    }),
+  );
+});
+
+it("preserva una fuente anterior de otro formato hasta que se quite explícitamente", async () => {
+  const attachedData = {
+    ...saved.attachedData,
+    proceso: { pasos_obligatorios: { zona: "centro" } },
+  };
+  hooks.supervisors.mockReturnValue({
+    data: [{ ...saved, attachedData, attachedKeys: Object.keys(attachedData) }],
+  });
+  render(<SupervisorManager />);
+  click("Editar Atención");
+  expect(screen.getByLabelText("Pasos obligatorios")).toBeDisabled();
+  click("Guardar cambios");
+  await screen.findByText("Del supervisor al reporte");
+  expect(hooks.update).toHaveBeenCalledWith(
+    expect.objectContaining({ attachedData }),
+  );
+});
+
+it("rechaza valores numéricos en JSON y conserva otras claves al editar la lista importada", async () => {
+  render(<SupervisorManager />);
+  click("Usar guía de Indumentaria");
+  attach("empresa.json", '{"cbu_autorizados":[123]}');
+  expect(await screen.findByRole("alert")).toHaveTextContent("lista de textos");
+  attach("empresa.json", '{"cbu_autorizados":[""]}');
+  expect(await screen.findByRole("alert")).toHaveTextContent("lista de textos");
+  attach(
+    "empresa.json",
+    JSON.stringify({
+      sede: "Centro",
+      cbu_autorizados: [validCbu],
+    }),
+  );
+  await screen.findByRole("button", { name: "Quitar empresa" });
+  expect(screen.getByLabelText("CBU de cobro autorizados")).toHaveValue(
+    validCbu,
+  );
+  fill("CBU de cobro autorizados", "");
+  click("Crear supervisor");
+  await screen.findByText("Del supervisor al reporte");
+  expect(hooks.create).toHaveBeenCalledWith(
+    "p1",
+    expect.objectContaining({
+      attachedData: { empresa: { sede: "Centro" } },
+    }),
+  );
+});
+
+it("respeta un archivo proceso.json anterior con una lista independiente", async () => {
+  render(<SupervisorManager />);
+  click("Editar Atención");
+  attach("proceso.json", '["Regla anterior"]');
+  await screen.findByRole("button", { name: "Quitar proceso" });
+  fill("CBU de cobro autorizados", validCbu);
+  fill("Pasos obligatorios", "Confirmar el total");
+  click("Guardar cambios");
+  await screen.findByText("Del supervisor al reporte");
+  expect(hooks.update).toHaveBeenCalledWith(
+    expect.objectContaining({
+      attachedData: {
+        ...saved.attachedData,
+        proceso: ["Regla anterior"],
+        proceso_2: {
+          cbu_autorizados: [validCbu],
+          pasos_obligatorios: ["Confirmar el total"],
+        },
+      },
+    }),
+  );
+});
+
+it("limita los pasos según el JSON compacto sin contar los CBU y permite corregirlos", () => {
+  render(<SupervisorManager />);
+  click("Usar guía de Seguimiento comercial");
+  expect(screen.getByText(/personas con acceso al proyecto/)).toBeVisible();
+  expect(screen.getByText(/22 dígitos seguidos/)).toBeVisible();
+  fill("CBU de cobro autorizados", validCbu);
+  const step = "🟢".repeat(
+    4000 - JSON.stringify({ pasos_obligatorios: [""] }).length,
+  );
+  const save = screen.getByRole("button", { name: "Crear supervisor" });
+  fill("Pasos obligatorios", step + "ab");
+  expect(screen.getByRole("alert")).toHaveTextContent("proceso.json");
+  expect(screen.getByRole("alert")).toHaveTextContent("2 caracteres");
+  expect(screen.getByLabelText("Pasos obligatorios")).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  expect(save).toBeDisabled();
+  fill("Pasos obligatorios", step);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByText(/supera el límite/)).toBeNull();
+  expect(save).toBeEnabled();
+});
+
+it("cuenta también los datos adjuntos en el mismo archivo que los pasos", async () => {
+  render(<SupervisorManager />);
+  click("Editar Atención");
+  attach(
+    "empresa.json",
+    JSON.stringify({
+      reglas: "a".repeat(3960),
+      pasos_obligatorios: ["Confirmar el monto"],
+    }),
+  );
+  expect(await screen.findByRole("alert")).toHaveTextContent("empresa.json");
+  expect(
+    screen.getByRole("button", { name: "Guardar cambios" }),
+  ).toBeDisabled();
+  click("Quitar empresa");
+  expect(screen.getByRole("button", { name: "Guardar cambios" })).toBeEnabled();
 });

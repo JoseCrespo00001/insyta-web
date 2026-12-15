@@ -17,6 +17,15 @@ import {
 } from "lucide-react";
 import { QueryError } from "@/components/shared/query-error";
 import { guides, instructions, type Guide } from "./supervisor-guides";
+import {
+  cbuError,
+  cleanSources,
+  readSource,
+  sourceFiles,
+  sourceLimits,
+  sources,
+  writeSource,
+} from "./supervisor-sources";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -48,6 +57,7 @@ import { canEditProject } from "@/lib/projects/permissions";
 import { projectLabel } from "../improvements/links";
 
 type FormState = {
+  guide?: Guide;
   name: string;
   knowledgeBase: string;
   attachedData: Record<string, unknown>;
@@ -68,6 +78,7 @@ const EMPTY_FORM: FormState = {
 function guideForm(guide: Guide): FormState {
   return {
     ...EMPTY_FORM,
+    guide,
     name: guide.name,
     defaultObjective: guide.objective,
     defaultEmphasis: guide.emphasis,
@@ -76,10 +87,11 @@ function guideForm(guide: Guide): FormState {
 }
 
 function toInput(f: FormState): SupervisorInput {
+  const attachedData = cleanSources(f.attachedData);
   return {
     name: f.name.trim(),
     knowledgeBase: f.knowledgeBase.trim() || null,
-    attachedData: Object.keys(f.attachedData).length ? f.attachedData : null,
+    attachedData: Object.keys(attachedData).length ? attachedData : null,
     defaultObjective: f.defaultObjective || null,
     defaultEmphasis: f.defaultEmphasis.length ? f.defaultEmphasis : null,
     defaultFreeText: f.defaultFreeText.trim() || null,
@@ -205,6 +217,27 @@ export function SupervisorManager({
           );
           return;
         }
+        for (const source of sources) {
+          const { value, conflict } = readSource({ [key]: data }, source.key);
+          if (!Object.hasOwn(data, source.key)) continue;
+          if (conflict || !value.trim()) {
+            setFileError(
+              `${key}.json requiere una lista de textos en ${source.key}. Revisá el archivo y volvé a intentar.`,
+            );
+            return;
+          }
+          if (sourceFiles(next, source.key).length) {
+            setFileError(
+              `Ya existe una lista para «${source.label}». Editá la fuente antes de agregar otra.`,
+            );
+            return;
+          }
+          const error = source.key === "cbu_autorizados" && cbuError(value);
+          if (error) {
+            setFileError(`${key}.json · ${error}`);
+            return;
+          }
+        }
         next[key] = data;
       }
       setForm((current) => ({ ...current, attachedData: next }));
@@ -237,6 +270,7 @@ export function SupervisorManager({
   }
 
   async function save() {
+    if (invalidCbu || stepsError) return;
     if (!form.name.trim()) {
       toast.error("Poné un nombre al supervisor.");
       return;
@@ -271,14 +305,13 @@ export function SupervisorManager({
     }
   }
 
+  const invalidCbu = cbuError(
+    readSource(form.attachedData, "cbu_autorizados").value,
+  );
   const attachedKeys = Object.keys(form.attachedData);
-  const truncated = React.useMemo(
-    () =>
-      Object.values(form.attachedData).some((value) => {
-        // El evaluador limita cada JSON compacto a 4.000 caracteres Unicode.
-        const text = JSON.stringify(value);
-        return text.length > 8000 || Array.from(text).length > 4000;
-      }),
+  const sourceCount = attachedKeys.length;
+  const { truncated, stepsError } = React.useMemo(
+    () => sourceLimits(form.attachedData),
     [form.attachedData],
   );
   const saving = createMut.isPending || updateMut.isPending;
@@ -412,9 +445,7 @@ export function SupervisorManager({
                   {form.knowledgeBase.trim() ? "Con manual" : "Sin manual"}
                 </span>
                 <span className="rounded-full bg-white/10 px-3 py-1">
-                  {attachedKeys.length === 1
-                    ? "1 archivo"
-                    : `${attachedKeys.length} archivos`}
+                  {sourceCount === 1 ? "1 fuente" : `${sourceCount} fuentes`}
                 </span>
                 <span className="sm:ml-auto">
                   Guardar no inicia una auditoría.
@@ -454,6 +485,13 @@ export function SupervisorManager({
                   className="min-h-11"
                   placeholder="Ej. Posventa · Bot de Instagram"
                 />
+                {form.guide && (
+                  <p className={help}>
+                    <strong>{form.guide.title} · </strong>
+                    Adaptá los criterios y agregá las fuentes vigentes de tu
+                    negocio. {form.guide.source}
+                  </p>
+                )}
               </div>
 
               <div className="space-y-2">
@@ -489,8 +527,8 @@ export function SupervisorManager({
                 </Label>
                 <p className={help}>
                   Usá <code>precios.json</code> para importes y otro archivo
-                  para stock, turnos o cobertura. Adjuntá solo datos aprobados y
-                  vigentes.
+                  para stock, turnos o cobertura. También podés cargar los
+                  cobros y pasos abajo, sin preparar un archivo.
                 </p>
                 <p className={help}>
                   El modelo recibe hasta 4.000 caracteres por archivo. Evitá
@@ -546,6 +584,78 @@ export function SupervisorManager({
                 )}
               </div>
 
+              <fieldset className="grid min-w-0 gap-3 rounded-2xl bg-muted/60 p-4 md:col-span-2 md:grid-cols-2">
+                <legend className="sr-only">
+                  Fuente de verdad del negocio
+                </legend>
+                <div className="md:col-span-2">
+                  <h3 className="font-bold">Cobros y proceso · Opcional</h3>
+                  <p className={help}>
+                    Insyta contrasta con tu lista las indicaciones explícitas de
+                    cobro del asistente que incluyen la etiqueta CBU y 22
+                    dígitos seguidos. El modelo revisa los pasos que
+                    correspondan al caso.
+                  </p>
+                </div>
+                {sources.map(({ key, label, id, hint }) => {
+                  const { value, conflict } = readSource(
+                    form.attachedData,
+                    key,
+                  );
+                  const isCbu = key === "cbu_autorizados";
+                  const error = isCbu ? invalidCbu : stepsError;
+                  return (
+                    <div key={key} className="flex min-w-0 flex-col gap-2">
+                      <Label htmlFor={id}>{label}</Label>
+                      <p id={id + "-hint"} className={help}>
+                        {conflict
+                          ? `Revisá las fuentes (${conflict}). Este campo requiere una única lista de textos.`
+                          : hint}
+                      </p>
+                      <Textarea
+                        id={id}
+                        rows={2}
+                        className="mt-auto min-h-16"
+                        disabled={!!conflict}
+                        value={value}
+                        placeholder={
+                          isCbu
+                            ? "22 dígitos"
+                            : (form.guide?.steps ?? "Un paso por línea")
+                        }
+                        autoComplete="off"
+                        spellCheck={!isCbu}
+                        aria-invalid={!!error}
+                        aria-describedby={
+                          id + "-hint" + (error ? " " + id + "-error" : "")
+                        }
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          setFileError("");
+                          setForm((current) => ({
+                            ...current,
+                            attachedData: writeSource(
+                              current.attachedData,
+                              key,
+                              value,
+                            ),
+                          }));
+                        }}
+                      />
+                      {error && (
+                        <p
+                          role="alert"
+                          id={id + "-error"}
+                          className="text-sm font-semibold text-destructive"
+                        >
+                          {error}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </fieldset>
+
               <div className="space-y-2 md:col-span-2 md:grid md:grid-cols-[1fr_2fr] md:items-end md:gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="supervisor-objective">
@@ -576,7 +686,7 @@ export function SupervisorManager({
                   </Select>
                 </div>
                 <p className="rounded-2xl bg-muted/60 px-4 py-3 text-sm">
-                  {form.knowledgeBase.trim() || attachedKeys.length
+                  {form.knowledgeBase.trim() || sourceCount
                     ? "Elegí qué observar con más atención. Podés ajustar estos criterios en cada auditoría."
                     : "Podés revisar la experiencia del cliente. Para contrastar una promesa, agregá la política o el dato que la respalda."}
                 </p>
@@ -646,7 +756,9 @@ export function SupervisorManager({
               )}
               <Button
                 onClick={save}
-                disabled={busy || !form.name.trim()}
+                disabled={
+                  busy || !!invalidCbu || !!stepsError || !form.name.trim()
+                }
                 aria-busy={saving}
               >
                 {saving
@@ -713,7 +825,7 @@ export function SupervisorManager({
                         </Badge>
                       ))}
                       {!s.attachedKeys.length && (
-                        <span className={help}>Sin archivos de referencia</span>
+                        <span className={help}>Sin fuentes de referencia</span>
                       )}
                     </div>
                     <p className={help}>
@@ -766,8 +878,8 @@ export function SupervisorManager({
               <ClipboardCheck className="size-6" aria-hidden />
               <h2 className="text-lg font-bold">Revisión del equipo</h2>
               <p className="text-sm">
-                Contrastá cada hallazgo con el mensaje y la política. Usá el
-                Kanban para asignar el seguimiento.
+                Contrastá cada hallazgo con el chat y la política. El equipo
+                decide cuándo retomar el contacto. Insyta no envía mensajes.
               </p>
             </Card>
           </section>

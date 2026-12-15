@@ -98,6 +98,7 @@ function GroupCheck({
 
 export function ConversacionesTab({
   conversations,
+  canEdit,
   projectId,
   onToggle,
   projectName,
@@ -107,6 +108,7 @@ export function ConversacionesTab({
   onAuditSelected,
 }: {
   conversations: Conversation[];
+  canEdit: boolean;
   projectId: string;
   onToggle: (id: string) => void;
   projectName: string;
@@ -284,7 +286,7 @@ export function ConversacionesTab({
       </Link>
     </Button>
   );
-  const actions = (
+  const actions = canEdit && (
     <>
       <InstagramImport
         project={projectName}
@@ -349,10 +351,12 @@ export function ConversacionesTab({
             </div>
             <div className="space-y-1">
               <p className="font-medium">Todavía no hay conversaciones</p>
-              <p className="text-sm text-muted-foreground">
-                Elegí la carpeta inbox de Instagram o un archivo de
-                conversaciones.
-              </p>
+              {canEdit && (
+                <p className="text-sm text-muted-foreground">
+                  Elegí la carpeta inbox de Instagram o un archivo de
+                  conversaciones.
+                </p>
+              )}
             </div>
             <div className="flex flex-wrap justify-center gap-2">
               {actions}
@@ -425,8 +429,10 @@ export function ConversacionesTab({
               onBack={() => viewChat(null)}
               backLabel="Volver a conversaciones"
               onTogglePin={onTogglePin}
-              onDelete={onDeleteConversation}
-              onAudit={() => onAuditSelected([viewing.id])}
+              onDelete={canEdit ? onDeleteConversation : undefined}
+              onAudit={
+                canEdit ? () => onAuditSelected([viewing.id]) : undefined
+              }
             />
           )}
         </ChatList>
@@ -469,20 +475,22 @@ export function ConversacionesTab({
           )}
         </div>
         {kanban}
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={!results.length}
-          onClick={() =>
-            onSelect(
-              results.map((c) => c.id),
-              !allSelected,
-            )
-          }
-        >
-          {allSelected ? "Quitar selección visible" : "Seleccionar visibles"}
-        </Button>
-        {selectedCount > 0 ? (
+        {canEdit && (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!results.length}
+            onClick={() =>
+              onSelect(
+                results.map((c) => c.id),
+                !allSelected,
+              )
+            }
+          >
+            {allSelected ? "Quitar selección visible" : "Seleccionar visibles"}
+          </Button>
+        )}
+        {canEdit && selectedCount > 0 ? (
           <>
             <Button size="sm" onClick={() => onAuditSelected(selectedIds)}>
               <Sparkles aria-hidden />
@@ -533,7 +541,7 @@ export function ConversacionesTab({
             return (
               <div key={meta.id} className="space-y-2">
                 <div className="flex items-center gap-4 rounded-card bg-card px-4 py-1">
-                  {!isCollapsed && groups.length > 1 && (
+                  {canEdit && !isCollapsed && groups.length > 1 && (
                     <GroupCheck
                       state={state}
                       onToggle={() =>
@@ -578,7 +586,7 @@ export function ConversacionesTab({
                       )}
                     />
                   </button>
-                  {meta.id !== "sin-grupo" && !q ? (
+                  {canEdit && meta.id !== "sin-grupo" && !q ? (
                     <Button
                       variant="ghost"
                       size="icon"
@@ -603,7 +611,8 @@ export function ConversacionesTab({
                         key={c.id}
                         className={cn(
                           "group flex flex-col px-4 pt-4 pb-1 shadow-none transition-colors hover:border-foreground/40",
-                          c.selected &&
+                          canEdit &&
+                            c.selected &&
                             "border-ring ring-1 ring-ring bg-primary/10",
                         )}
                       >
@@ -625,17 +634,19 @@ export function ConversacionesTab({
                           open={() => viewChat(c.id)}
                         />
                         <div className="flex min-h-12 items-center gap-1 border-t">
-                          <label className="flex min-h-11 min-w-0 cursor-pointer items-center gap-2 text-sm font-bold">
-                            <Checkbox
-                              className="size-5 shrink-0 rounded-md border-input"
-                              checked={c.selected}
-                              onCheckedChange={() => onToggle(c.id)}
-                              aria-label={`Seleccionar ${c.contactName}`}
-                            />
-                            <span className="truncate">
-                              {c.selected ? "Seleccionada" : "Seleccionar"}
-                            </span>
-                          </label>
+                          {canEdit && (
+                            <label className="flex min-h-11 min-w-0 cursor-pointer items-center gap-2 text-sm font-bold">
+                              <Checkbox
+                                className="size-5 shrink-0 rounded-md border-input"
+                                checked={c.selected}
+                                onCheckedChange={() => onToggle(c.id)}
+                                aria-label={`Seleccionar ${c.contactName}`}
+                              />
+                              <span className="truncate">
+                                {c.selected ? "Seleccionada" : "Seleccionar"}
+                              </span>
+                            </label>
+                          )}
                           <span className="ml-auto truncate">
                             <SatisfactionBadge value={c.satisfaction} />
                           </span>
